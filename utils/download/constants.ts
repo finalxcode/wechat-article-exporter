@@ -1,14 +1,34 @@
-// 默认下载选项
+import type { ImageLocalizeOptions } from './types';
+
+/**
+ * 代理管理默认选项
+ */
 export const DEFAULT_OPTIONS = {
-  // 每个资源的下载超时时间，默认为20秒
-  TIMEOUT: 20_000,
+  TIMEOUT: 30_000, // 单次请求超时 30 秒
+  MAX_RETRIES: 3, // 每篇文章最多重试 3 次
+  COOLDOWN_PERIOD: 60_000, // 冷却期 60 秒
+  MAX_FAILURES: 3, // 连续失败 3 次进入冷却
+} as const;
 
-  // 每个资源的下载失败重试次数，默认为3次
-  MAX_RETRIES: 3,
+/**
+ * 图片本地化默认选项
+ */
+export const DEFAULT_IMAGE_OPTIONS: Required<ImageLocalizeOptions> = {
+  mode: 'local-files',
+  assetsSubdir: 'assets',
+  maxDataUriSize: 1_048_576, // 1 MB
+};
 
-  // 代理进入冷静池的连续失败次数，默认为3次
-  MAX_FAILURES: 3,
-
-  // 代理进入冷静池的时间，默认为30秒
-  COOLDOWN_PERIOD: 30_000,
+/**
+ * Markdown 导出默认选项
+ */
+export const DEFAULT_MARKDOWN_OPTIONS: Required<ImageLocalizeOptions> & {
+  concurrency: number;
+  includeFrontmatter: boolean;
+} = {
+  mode: 'local-files',
+  assetsSubdir: 'assets',
+  maxDataUriSize: 1_048_576,
+  concurrency: 3,
+  includeFrontmatter: true,
 };

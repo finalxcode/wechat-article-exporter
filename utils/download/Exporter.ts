@@ -15,10 +15,20 @@ import type { Preferences } from '~/types/preferences';
 import { getArticleComments, renderComments } from '~/utils/comment';
 import { BaseDownloader } from '~/utils/download/BaseDownloader';
 import { type ExcelExportEntity, export2ExcelFile, export2JsonFile } from '~/utils/exporter';
-import type { DownloadOptions } from './types';
+import { DEFAULT_IMAGE_OPTIONS, DEFAULT_MARKDOWN_OPTIONS } from './constants';
+import { buildMarkdownFile, generateMarkdownFrontmatter } from './markdown-frontmatter';
+import { blobToDataUrl, isImageUrl, replaceUrlsInHtml } from './markdown-images';
+import type { DownloadOptions, ImageLocalizeOptions, MarkdownExportOptions } from './types';
 
 // 导出类型
-type ExportType = 'excel' | 'json' | 'html' | 'txt' | 'markdown' | 'word' | 'pdf';
+type ExportType = 'excel' | 'json' | 'html' | 'txt' | 'markdown' | 'obsidian' | 'word' | 'pdf';
+type WikiExportEntry = {
+  title: string;
+  accountName: string;
+  referencePath: string;
+  sourcePath: string;
+  tags: string[];
+};
 
 const preferences: Ref<Preferences> = usePreferences() as unknown as Ref<Preferences>;
 
@@ -41,7 +51,7 @@ export class Exporter extends BaseDownloader {
       throw new Error('导出任务正在运行中，无需重复启动');
     }
 
-    if (['html', 'txt', 'markdown', 'word', 'pdf'].includes(type)) {
+    if (['html', 'txt', 'markdown', 'obsidian', 'word', 'pdf'].includes(type)) {
       // 这些类型需要实时写入文件系统，提前初始化导出目录句柄
       try {
         await this.acquireExportDirectoryHandle();
@@ -78,7 +88,25 @@ export class Exporter extends BaseDownloader {
       } else if (this.exportType === 'word') {
         await this.exportWordFiles();
       } else if (this.exportType === 'markdown') {
+        // 1. 提取资源链接（复用 HTML 导出管线）
+        await this.extractResources();
+        this.emit('export:download', this.resources.size);
+
+        // 2. 下载资源（复用 HTML 导出管线）
+        await this.processExportQueue();
+
+        // 3. 生成 Markdown 文件
         await this.exportMarkdownFiles();
+      } else if (this.exportType === 'obsidian') {
+        // 1. 提取资源链接（复用 HTML 导出管线）
+        await this.extractResources();
+        this.emit('export:download', this.resources.size);
+
+        // 2. 下载资源（复用 HTML 导出管线）
+        await this.processExportQueue();
+
+        // 3. 生成 Obsidian / LLM Wiki 目录
+        await this.exportObsidianWikiFiles();
       } else if (this.exportType === 'pdf') {
         // 1. 提取出所有html中需要下载的资源链接（复用HTML导出管线）
         await this.extractResources();
@@ -403,25 +431,641 @@ export class Exporter extends BaseDownloader {
     await sleep(100);
   }
 
-  // 导出 markdown 文件（并发处理）
+  // 导出 markdown 文件（完整管线：资源下载 → 本地化 → front matter → Markdown 写入）
   private async exportMarkdownFiles() {
     const total = this.urls.length;
     this.emit('export:total', total);
+    this.emit('export:write', total);
 
-    const turndownService = new TurndownService();
+    // 一次性创建 TurndownService（复用实例，避免每篇重复创建）
+    const turndownService = this.createObsidianTurndownService();
 
-    await this.processFileExportQueue(this.urls, async url => {
-      const filename = await this.exportDirName(url);
-      console.log(`开始导出: ${filename}(${url})`);
+    await this.processFileExportQueue(
+      this.urls,
+      async url => {
+        // 1. 获取 HTML 缓存
+        const cached = await getHtmlCache(url);
+        if (!cached) {
+          console.warn(`文章(url: ${url}) 的 HTML 缓存不存在，跳过`);
+          return;
+        }
 
-      const content = await this.getRenderedHTML(url);
-      if (!content) return;
-      const markdown = turndownService.turndown(content);
+        // 2. 解析 cgiDataNew
+        const html = await cached.file.text();
+        let cgiData: any = null;
+        try {
+          cgiData = await parseCgiDataNew(html);
+        } catch {
+          console.warn(`文章(url: ${url}) 解析 cgiDataNew 失败，跳过`);
+          return;
+        }
+        if (!cgiData) {
+          console.warn(`文章(url: ${url}) cgiDataNew 为空，跳过`);
+          return;
+        }
 
-      const blob = new Blob([markdown], { type: 'text/markdown' });
-      await this.writeFile(filename + '.md', blob);
-    });
+        // 3. 获取资源映射
+        const resourceMap = await getResourceMapCache(url);
+        const resourceUrls = resourceMap?.resources || [];
+
+        // 4. 构建 dirname
+        const dirname = await this.exportDirName(url);
+
+        // 5. 本地化资源
+        const urlMap = await this.localizeMarkdownResources(
+          cached.fakeid,
+          resourceUrls,
+          dirname,
+          DEFAULT_IMAGE_OPTIONS
+        );
+
+        // 6. 渲染干净 HTML（复用 renderer.ts 管线）
+        const cleanHtml = await this.renderCleanHtml(cgiData);
+
+        // 7. URL 替换
+        const localizedHtml = replaceUrlsInHtml(cleanHtml, urlMap);
+
+        // 8. Turndown 转换
+        let markdown = turndownService.turndown(localizedHtml);
+
+        // 9. 生成 Front Matter
+        const metadata = await getMetadataCache(url);
+        const accountName = await getAccountNameByFakeid(cached.fakeid);
+        let frontmatter = '';
+        if (DEFAULT_MARKDOWN_OPTIONS.includeFrontmatter) {
+          frontmatter = generateMarkdownFrontmatter(cgiData, cached, url, metadata, accountName);
+        }
+
+        // 10. 组装最终文件
+        const finalContent = buildMarkdownFile(frontmatter, markdown);
+        const blob = new Blob([finalContent], { type: 'text/markdown;charset=utf-8' });
+
+        // 11. 写入文件
+        await this.writeFile(dirname + '.md', blob);
+      },
+      { concurrency: DEFAULT_MARKDOWN_OPTIONS.concurrency, progressEvent: 'export:progress' }
+    );
     await sleep(100);
+  }
+
+  // 导出 Obsidian / LLM Wiki 目录（raw sources + references + manifest）
+  private async exportObsidianWikiFiles() {
+    const total = this.urls.length;
+    const exportedEntries: WikiExportEntry[] = [];
+    const manifest: Record<string, any> = {};
+
+    this.emit('export:total', total);
+    this.emit('export:write', total);
+
+    const sourceTurndownService = this.createObsidianTurndownService('wikilink');
+    const referenceTurndownService = this.createObsidianTurndownService('wikilink');
+
+    await this.processFileExportQueue(
+      this.urls,
+      async url => {
+        const cached = await getHtmlCache(url);
+        if (!cached) {
+          console.warn(`文章(url: ${url}) 的 HTML 缓存不存在，跳过`);
+          return;
+        }
+
+        const article = await getArticleByLink(url);
+        const html = await cached.file.text();
+        let cgiData: any = null;
+        try {
+          cgiData = await parseCgiDataNew(html);
+        } catch {
+          console.warn(`文章(url: ${url}) 解析 cgiDataNew 失败，跳过`);
+          return;
+        }
+        if (!cgiData) {
+          console.warn(`文章(url: ${url}) cgiDataNew 为空，跳过`);
+          return;
+        }
+
+        const metadata = await getMetadataCache(url);
+        const comments = await getArticleComments(url);
+        const accountName = (await getAccountNameByFakeid(cached.fakeid)) || cgiData?.nick_name || '未知公众号';
+        const safeAccountName = this.safeObsidianPathSegment(accountName);
+        const publishDate = this.getArticlePublishDate(article, cgiData);
+        const safeTitle = this.safeObsidianPathSegment(cgiData?.title || cached.title || article.title || '未命名文章');
+        const articleSlug = `${publishDate}-${safeTitle}`;
+        const sourceDir = `sources/wechat/${safeAccountName}/${articleSlug}`;
+        const referenceDir = `references/wechat/${safeAccountName}`;
+        const sourceMarkdownPath = `${sourceDir}/article.md`;
+        const sourceHtmlPath = `${sourceDir}/article.html`;
+        const referencePath = `${referenceDir}/${articleSlug}.md`;
+        const entityPath = `entities/${safeAccountName}.md`;
+
+        const resourceMap = await getResourceMapCache(url);
+        const resourceUrls = resourceMap?.resources || [];
+        const cleanHtml = await this.renderCleanHtml(cgiData);
+
+        const sourceUrlMap = await this.localizeObsidianResources(cached.fakeid, resourceUrls, `${sourceDir}/assets`);
+        const sourceMarkdown = sourceTurndownService.turndown(replaceUrlsInHtml(cleanHtml, sourceUrlMap));
+        const sourceFrontmatter = this.buildObsidianFrontmatter({
+          title: cgiData?.title || cached.title || article.title,
+          category: 'sources',
+          sourceType: 'wechat_article',
+          sourceUrl: url,
+          accountName,
+          author: cgiData?.author || cgiData?.author_name || article.author_name,
+          publishDate,
+          tags: ['wechat', 'raw-source'],
+          summary: cgiData?.digest || article.digest || '',
+          extra: {
+            fakeid: cached.fakeid,
+            aid: article.aid,
+          },
+        });
+        await this.writeFile(
+          sourceMarkdownPath,
+          new Blob([buildMarkdownFile(sourceFrontmatter, sourceMarkdown)], {
+            type: 'text/markdown;charset=utf-8',
+          })
+        );
+        await this.writeFile(sourceHtmlPath, new Blob([html], { type: 'text/html;charset=utf-8' }));
+        await this.writeFile(
+          `${sourceDir}/metadata.json`,
+          new Blob(
+            [
+              JSON.stringify(
+                {
+                  article,
+                  metadata,
+                  cgiData: this.pickSerializableCgiData(cgiData),
+                },
+                null,
+                2
+              ),
+            ],
+            { type: 'application/json;charset=utf-8' }
+          )
+        );
+        await this.writeFile(
+          `${sourceDir}/comments.json`,
+          new Blob([JSON.stringify(comments || [], null, 2)], { type: 'application/json;charset=utf-8' })
+        );
+
+        const referenceUrlMap = await this.localizeObsidianResources(
+          cached.fakeid,
+          resourceUrls,
+          `${referenceDir}/${articleSlug}/assets`
+        );
+        const referenceMarkdown = referenceTurndownService.turndown(replaceUrlsInHtml(cleanHtml, referenceUrlMap));
+        const referenceTags = ['wechat', 'reference'];
+        const referenceFrontmatter = this.buildObsidianFrontmatter({
+          title: cgiData?.title || cached.title || article.title,
+          category: 'references',
+          sourceType: 'wechat_article',
+          sourceUrl: url,
+          accountName,
+          author: cgiData?.author || cgiData?.author_name || article.author_name,
+          publishDate,
+          tags: referenceTags,
+          summary: cgiData?.digest || article.digest || '',
+          sourcePath: sourceMarkdownPath,
+          extra: {
+            fakeid: cached.fakeid,
+            aid: article.aid,
+            read_num: metadata?.readNum,
+            like_num: metadata?.oldLikeNum ?? metadata?.likeNum,
+            share_num: metadata?.shareNum,
+            comment_num: metadata?.commentNum,
+            base_confidence: 0.55,
+            lifecycle: 'draft',
+            tier: 'supporting',
+          },
+        });
+        const referenceBody = [
+          `# ${cgiData?.title || cached.title || article.title}`,
+          '',
+          '> [!info] 来源',
+          `> 公众号：[[entities/${safeAccountName}|${accountName}]]`,
+          `> 原文：[微信文章](${url})`,
+          `> 原始文档：[[${sourceMarkdownPath}|article.md]]`,
+          '',
+          '## 摘要',
+          '',
+          cgiData?.digest || article.digest || '待提炼。',
+          '',
+          '## 正文',
+          '',
+          referenceMarkdown,
+          '',
+          '## 关键观点',
+          '',
+          '- 待 LLM 提炼。',
+          '',
+          '## Open Questions',
+          '',
+          '- 是否需要与其它文章合并为专题综述？',
+          '',
+          '## Sources',
+          '',
+          `- [[${sourceMarkdownPath}|原始文章]]`,
+        ].join('\n');
+        await this.writeFile(
+          referencePath,
+          new Blob([buildMarkdownFile(referenceFrontmatter, referenceBody)], { type: 'text/markdown;charset=utf-8' })
+        );
+
+        exportedEntries.push({
+          title: cgiData?.title || cached.title || article.title,
+          accountName,
+          referencePath,
+          sourcePath: sourceMarkdownPath,
+          tags: referenceTags,
+        });
+
+        manifest[sourceHtmlPath] = {
+          source_type: 'wechat_article',
+          source_id: url,
+          original_url: url,
+          title: cgiData?.title || cached.title || article.title,
+          account: accountName,
+          fakeid: cached.fakeid,
+          aid: article.aid,
+          content_hash: this.stringHash(html),
+          ingested_at: new Date().toISOString(),
+          pages_created: [sourceMarkdownPath, referencePath, entityPath],
+          pages_updated: [],
+        };
+      },
+      { concurrency: DEFAULT_MARKDOWN_OPTIONS.concurrency, progressEvent: 'export:write:progress' }
+    );
+
+    await this.writeObsidianEntities(exportedEntries);
+    await this.writeObsidianIndex(exportedEntries);
+    await this.writeFile(
+      '.manifest.json',
+      new Blob([JSON.stringify(manifest, null, 2)], {
+        type: 'application/json;charset=utf-8',
+      })
+    );
+    await this.writeFile(
+      'log.md',
+      new Blob([this.buildObsidianLog(exportedEntries.length)], {
+        type: 'text/markdown;charset=utf-8',
+      })
+    );
+    await sleep(100);
+  }
+
+  /**
+   * 创建 Obsidian 优化的 TurndownService 实例
+   */
+  private createObsidianTurndownService(imageStyle: 'markdown' | 'wikilink' = 'markdown'): TurndownService {
+    const service = new TurndownService({
+      headingStyle: 'atx',
+      bulletListMarker: '-',
+      codeBlockStyle: 'fenced',
+      emDelimiter: '*',
+    });
+
+    // 自定义图片规则：保留 alt 文本
+    service.addRule('image', {
+      filter: 'img',
+      replacement: (_content: string, node: HTMLElement) => {
+        const src = node.getAttribute('src') || node.getAttribute('data-src') || '';
+        const alt = node.getAttribute('alt') || '';
+        if (imageStyle === 'wikilink' && src && !src.startsWith('http') && !src.startsWith('data:')) {
+          return `![[${src}${alt ? `|${alt}` : ''}]]`;
+        }
+        return `![${alt}](${src})`;
+      },
+    });
+
+    // 微信自定义标签占位符
+    const placeholders: Record<string, string> = {
+      mpvoice: '[语音]',
+      mpshop: '[商品]',
+      qqmusic: '[音乐]',
+      mpgongyi: '[公益]',
+      'mp-miniprogram': '[小程序]',
+      'mp-weapp': '[小程序]',
+      mpproduct: '[商品]',
+      mpcps: '[商品]',
+      'iframe.vote_card': '[投票]',
+      'iframe.video_iframe': '[视频]',
+    };
+
+    for (const [selector, placeholder] of Object.entries(placeholders)) {
+      service.addRule(selector.replace('.', ''), {
+        filter: selector.includes('.') ? selector.replace('.', '') : selector,
+        replacement: () => placeholder,
+      });
+    }
+
+    return service;
+  }
+
+  /**
+   * 渲染干净的 HTML 正文（复用 renderer.ts 管线）
+   */
+  private async renderCleanHtml(cgiData: any): Promise<string> {
+    try {
+      const html = await renderHTMLFromCgiDataNew(cgiData, false);
+      // 只提取 #js_content 内的 HTML，去除页面噪音
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(html, 'text/html');
+      const content = doc.querySelector('#js_content');
+      return content?.innerHTML || html;
+    } catch {
+      // 回退：直接返回完整 HTML
+      return renderTextFromCgiDataNew(cgiData);
+    }
+  }
+
+  /**
+   * 将资源下载到本地 assets/ 目录，返回 URL → 本地路径映射
+   */
+  private async localizeMarkdownResources(
+    fakeid: string,
+    resourceUrls: string[],
+    dirname: string,
+    options: ImageLocalizeOptions
+  ): Promise<Map<string, string>> {
+    const urlMap = new Map<string, string>();
+    const { assetsSubdir, mode, maxDataUriSize } = options;
+
+    // 确保 assets 目录存在（通过写入第一个文件触发）
+    let dirCreated = false;
+
+    for (const resourceUrl of resourceUrls) {
+      if (!isImageUrl(resourceUrl)) {
+        continue; // 跳过 CSS 等非图片资源
+      }
+
+      const cached = await getResourceCache(resourceUrl);
+      if (!cached) {
+        urlMap.set(resourceUrl, resourceUrl); // 未下载成功，保留远程 URL
+        continue;
+      }
+
+      const ext = mime.getExtension(cached.file.type) || 'bin';
+      const seq = urlMap.size + 1;
+      const filename = `img_${String(seq).padStart(3, '0')}.${ext}`;
+      const localPath = `./${assetsSubdir}/${filename}`;
+
+      if (!dirCreated) {
+        // 创建一个空文件触发目录创建
+        const emptyBlob = new Blob([], { type: 'application/octet-stream' });
+        await this.writeFile(`${dirname}/${assetsSubdir}/.gitkeep`, emptyBlob);
+        dirCreated = true;
+      }
+
+      if (mode === 'data-uri' && cached.file.size <= (maxDataUriSize || 1_048_576)) {
+        try {
+          const dataUrl = await blobToDataUrl(cached.file);
+          urlMap.set(resourceUrl, dataUrl);
+        } catch {
+          urlMap.set(resourceUrl, resourceUrl);
+        }
+      } else {
+        try {
+          await this.writeFile(`${dirname}/${localPath}`, cached.file);
+          urlMap.set(resourceUrl, localPath);
+        } catch {
+          urlMap.set(resourceUrl, resourceUrl);
+        }
+      }
+    }
+
+    return urlMap;
+  }
+
+  private async localizeObsidianResources(
+    fakeid: string,
+    resourceUrls: string[],
+    assetsDir: string
+  ): Promise<Map<string, string>> {
+    const urlMap = new Map<string, string>();
+
+    for (const resourceUrl of resourceUrls) {
+      if (!isImageUrl(resourceUrl)) {
+        continue;
+      }
+
+      const cached = await getResourceCache(resourceUrl);
+      if (!cached) {
+        urlMap.set(resourceUrl, resourceUrl);
+        continue;
+      }
+
+      const ext = mime.getExtension(cached.file.type) || 'bin';
+      const seq = urlMap.size + 1;
+      const filename = `img_${String(seq).padStart(3, '0')}.${ext}`;
+      const assetPath = `${assetsDir}/${filename}`;
+
+      try {
+        await this.writeFile(assetPath, cached.file);
+        urlMap.set(resourceUrl, assetPath);
+      } catch {
+        urlMap.set(resourceUrl, resourceUrl);
+      }
+    }
+
+    return urlMap;
+  }
+
+  private safeObsidianPathSegment(value: string): string {
+    const sanitized = filterInvalidFilenameChars(value || '未命名')
+      .replace(/_+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    return sanitized || '未命名';
+  }
+
+  private getArticlePublishDate(article: any, cgiData: any): string {
+    const timestamp = cgiData?.create_time || article?.create_time || article?.update_time;
+    if (typeof timestamp === 'number') {
+      return dayjs.unix(timestamp).format('YYYY-MM-DD');
+    }
+    if (typeof timestamp === 'string' && /^\d+$/.test(timestamp)) {
+      return dayjs.unix(Number(timestamp)).format('YYYY-MM-DD');
+    }
+    return dayjs().format('YYYY-MM-DD');
+  }
+
+  private yamlEscape(value: string): string {
+    const normalized = String(value ?? '')
+      .replace(/\r\n/g, '\n')
+      .replace(/\r/g, '\n');
+    if (
+      normalized === '' ||
+      normalized.includes('\\') ||
+      normalized.includes('"') ||
+      normalized.includes("'") ||
+      normalized.includes(': ') ||
+      normalized.includes('\n') ||
+      normalized.startsWith('[') ||
+      normalized.startsWith('{')
+    ) {
+      return '"' + normalized.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n') + '"';
+    }
+    return normalized;
+  }
+
+  private normalizeObsidianTag(tag: string): string {
+    return tag
+      .replace(/^#/, '')
+      .replace(/\s+/g, '-')
+      .replace(/[^\u4e00-\u9fa5a-zA-Z0-9/_-]/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-+|-+$/g, '');
+  }
+
+  private buildObsidianFrontmatter(options: {
+    title: string;
+    category: string;
+    sourceType: string;
+    sourceUrl: string;
+    accountName: string;
+    author?: string;
+    publishDate: string;
+    tags: string[];
+    summary?: string;
+    sourcePath?: string;
+    extra?: Record<string, string | number | boolean | undefined | null>;
+  }): string {
+    const lines: string[] = [
+      `title: ${this.yamlEscape(options.title)}`,
+      `category: ${this.yamlEscape(options.category)}`,
+      `source_type: ${this.yamlEscape(options.sourceType)}`,
+      `original_url: "${options.sourceUrl}"`,
+      `account: ${this.yamlEscape(options.accountName)}`,
+      `publish_time: "${options.publishDate}"`,
+    ];
+
+    if (options.author) {
+      lines.push(`author: ${this.yamlEscape(options.author)}`);
+    }
+    if (options.sourcePath) {
+      lines.push(`source_path: ${this.yamlEscape(options.sourcePath)}`);
+    }
+    if (options.summary) {
+      lines.push(`summary: ${this.yamlEscape(options.summary.slice(0, 200))}`);
+    }
+
+    lines.push('tags:');
+    for (const tag of options.tags.map(tag => this.normalizeObsidianTag(tag)).filter(Boolean)) {
+      lines.push(`  - ${tag}`);
+    }
+
+    if (options.extra) {
+      for (const [key, value] of Object.entries(options.extra)) {
+        if (value === undefined || value === null || value === '') {
+          continue;
+        }
+        if (typeof value === 'string') {
+          lines.push(`${key}: ${this.yamlEscape(value)}`);
+        } else {
+          lines.push(`${key}: ${value}`);
+        }
+      }
+    }
+
+    const now = new Date().toISOString();
+    lines.push(`created: "${now}"`);
+    lines.push(`updated: "${now}"`);
+    return lines.join('\n');
+  }
+
+  private pickSerializableCgiData(cgiData: any): Record<string, any> {
+    const keys = [
+      'title',
+      'digest',
+      'author',
+      'author_name',
+      'nick_name',
+      'create_time',
+      'update_time',
+      'fakeid',
+      'copyright_stat',
+      'copyright_type',
+      'item_show_type',
+      'ip_wording',
+      'appmsg_album_infos',
+      'album_list',
+    ];
+    return keys.reduce<Record<string, any>>((result, key) => {
+      if (cgiData?.[key] !== undefined) {
+        result[key] = cgiData[key];
+      }
+      return result;
+    }, {});
+  }
+
+  private stringHash(value: string): string {
+    let hash = 0;
+    for (let i = 0; i < value.length; i++) {
+      hash = (hash << 5) - hash + value.charCodeAt(i);
+      hash |= 0;
+    }
+    return Math.abs(hash).toString(16);
+  }
+
+  private async writeObsidianEntities(entries: WikiExportEntry[]): Promise<void> {
+    const accountMap = new Map<string, WikiExportEntry[]>();
+    for (const entry of entries) {
+      const group = accountMap.get(entry.accountName) || [];
+      group.push(entry);
+      accountMap.set(entry.accountName, group);
+    }
+
+    for (const [accountName, accountEntries] of accountMap) {
+      const safeAccountName = this.safeObsidianPathSegment(accountName);
+      const frontmatter = this.buildObsidianFrontmatter({
+        title: accountName,
+        category: 'entities',
+        sourceType: 'wechat_account',
+        sourceUrl: '',
+        accountName,
+        publishDate: dayjs().format('YYYY-MM-DD'),
+        tags: ['wechat', 'account'],
+        summary: `${accountName} 的微信公众号文章来源页。`,
+        extra: {
+          lifecycle: 'draft',
+          tier: 'supporting',
+          base_confidence: 0.55,
+        },
+      }).replace('original_url: ""\n', '');
+      const body = [
+        `# ${accountName}`,
+        '',
+        '## 文章',
+        '',
+        ...accountEntries
+          .sort((a, b) => a.referencePath.localeCompare(b.referencePath))
+          .map(entry => `- [[${entry.referencePath.replace(/\.md$/, '')}|${entry.title}]]`),
+      ].join('\n');
+      await this.writeFile(
+        `entities/${safeAccountName}.md`,
+        new Blob([buildMarkdownFile(frontmatter, body)], { type: 'text/markdown;charset=utf-8' })
+      );
+    }
+  }
+
+  private async writeObsidianIndex(entries: WikiExportEntry[]): Promise<void> {
+    const lines = ['# Wiki Index', '', '## WeChat References', ''];
+    for (const entry of entries.sort((a, b) => a.referencePath.localeCompare(b.referencePath))) {
+      const tags = entry.tags.map(tag => `#${this.normalizeObsidianTag(tag)}`).join(' ');
+      lines.push(`- [[${entry.referencePath.replace(/\.md$/, '')}|${entry.title}]] — ${entry.accountName} ( ${tags})`);
+    }
+
+    lines.push('', '## Entities', '');
+    const accounts = [...new Set(entries.map(entry => entry.accountName))].sort((a, b) => a.localeCompare(b));
+    for (const accountName of accounts) {
+      const safeAccountName = this.safeObsidianPathSegment(accountName);
+      lines.push(`- [[entities/${safeAccountName}|${accountName}]] — 微信公众号 ( #wechat #account)`);
+    }
+
+    await this.writeFile('index.md', new Blob([lines.join('\n') + '\n'], { type: 'text/markdown;charset=utf-8' }));
+  }
+
+  private buildObsidianLog(exportedCount: number): string {
+    const timestamp = new Date().toISOString();
+    return ['## Log', '', `- [${timestamp}] INGEST source="wechat-export" pages_created=${exportedCount}`].join('\n');
   }
 
   // 导出 word 文件（并发处理）
@@ -453,7 +1097,7 @@ export class Exporter extends BaseDownloader {
 
     await this.processFileExportQueue(
       this.urls,
-      async (url) => {
+      async url => {
         const cached = await getHtmlCache(url);
         if (!cached) {
           console.warn(`文章(url: ${url} )的 html 还未下载，不能导出`);
@@ -505,7 +1149,7 @@ export class Exporter extends BaseDownloader {
         const pdfBlob = await response.blob();
         await this.writeFile(filename + '.pdf', pdfBlob);
       },
-      { concurrency: 2, progressEvent: 'export:write:progress' },
+      { concurrency: 2, progressEvent: 'export:write:progress' }
     );
     await sleep(100);
   }

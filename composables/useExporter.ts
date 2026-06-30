@@ -166,7 +166,7 @@ export default () => {
   // 导出 markdown
   async function export2markdown(urls: string[]) {
     if (urls.length === 0) {
-      toast.success('提示', '请先选择文章');
+      toast.warning('提示', '请先选择文章');
       return;
     }
 
@@ -176,8 +176,16 @@ export default () => {
       completed_count.value = 0;
       total_count.value = 0;
     });
+    manager.on('export:download', (total: number) => {
+      phase.value = '资源下载中';
+      completed_count.value = 0;
+      total_count.value = total;
+    });
+    manager.on('export:download:progress', (url: string, success: boolean, status: ExporterStatus) => {
+      completed_count.value = status.completed.length;
+    });
     manager.on('export:total', (total: number) => {
-      phase.value = '导出中';
+      phase.value = 'Markdown 导出中';
       completed_count.value = 0;
       total_count.value = total;
     });
@@ -192,6 +200,56 @@ export default () => {
     try {
       loading.value = true;
       await manager.startExport('markdown');
+    } catch (error) {
+      console.error('导出任务失败:', error);
+      alert((error as Error).message);
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  // 导出 Obsidian / LLM Wiki
+  async function export2obsidian(urls: string[]) {
+    if (urls.length === 0) {
+      toast.warning('提示', '请先选择文章');
+      return;
+    }
+
+    const manager = new Exporter(urls);
+    manager.on('export:begin', () => {
+      phase.value = '资源解析中';
+      completed_count.value = 0;
+      total_count.value = 0;
+    });
+    manager.on('export:download', (total: number) => {
+      phase.value = '资源下载中';
+      completed_count.value = 0;
+      total_count.value = total;
+    });
+    manager.on('export:download:progress', (url: string, success: boolean, status: ExporterStatus) => {
+      completed_count.value = status.completed.length;
+    });
+    manager.on('export:total', (total: number) => {
+      phase.value = 'Obsidian 导出中';
+      completed_count.value = 0;
+      total_count.value = total;
+    });
+    manager.on('export:write', (total: number) => {
+      phase.value = 'Wiki 文件写入中';
+      completed_count.value = 0;
+      total_count.value = total;
+    });
+    manager.on('export:write:progress', (index: number) => {
+      completed_count.value = index;
+    });
+    manager.on('export:finish', (seconds: number) => {
+      console.debug('耗时:', formatElapsedTime(seconds));
+      toast.success('Obsidian 导出完成', `本次导出耗时 ${formatElapsedTime(seconds)}`);
+    });
+
+    try {
+      loading.value = true;
+      await manager.startExport('obsidian');
     } catch (error) {
       console.error('导出任务失败:', error);
       alert((error as Error).message);
@@ -282,12 +340,12 @@ export default () => {
     }
   }
 
-  const needsContentFormats = new Set(['html', 'text', 'markdown', 'word', 'pdf']);
+  const needsContentFormats = new Set(['html', 'text', 'markdown', 'obsidian', 'word', 'pdf']);
 
   function exportFile(
-    type: 'excel' | 'json' | 'html' | 'text' | 'markdown' | 'word' | 'pdf',
+    type: 'excel' | 'json' | 'html' | 'text' | 'markdown' | 'obsidian' | 'word' | 'pdf',
     urls: string[],
-    contentNotDownloadedCount?: number,
+    contentNotDownloadedCount?: number
   ) {
     if (needsContentFormats.has(type) && contentNotDownloadedCount) {
       toast.warning('提示', `有 ${contentNotDownloadedCount} 篇文章尚未抓取内容，请先抓取内容后再导出`);
@@ -305,6 +363,8 @@ export default () => {
         return export2txt(urls);
       case 'markdown':
         return export2markdown(urls);
+      case 'obsidian':
+        return export2obsidian(urls);
       case 'word':
         return export2word(urls);
       case 'pdf':

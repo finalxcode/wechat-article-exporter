@@ -21,8 +21,9 @@ import GridArticleActions from '~/components/grid/ArticleActions.vue';
 import GridCoverTooltip from '~/components/grid/CoverTooltip.vue';
 import GridStatusBar from '~/components/grid/StatusBar.vue';
 import AccountSelectorForArticle from '~/components/selector/AccountSelectorForArticle.vue';
+import toastFactory from '~/composables/toast';
 import { isDev, websiteName } from '~/config';
-import { sharedGridOptions } from '~/config/shared-grid-options';
+import { createSharedGridOptions } from '~/config/shared-grid-options';
 import { articleDeleted, getArticleCache, updateArticleStatus } from '~/store/v2/article';
 import { getCommentCache } from '~/store/v2/comment';
 import { getDebugCache } from '~/store/v2/debug';
@@ -32,22 +33,18 @@ import { getMetadataCache, type Metadata } from '~/store/v2/metadata';
 import type { Preferences } from '~/types/preferences';
 import type { AppMsgExWithFakeID } from '~/types/types';
 import type { ArticleMetadata } from '~/utils/download/types';
-import { createBooleanColumnFilterParams, createDateColumnFilterParams } from '~/utils/grid';
+import { createBooleanColumnFilterDef, createDateColumnFilterParams, createSetColumnFilterDef } from '~/utils/grid';
 
 useHead({
   title: `文章下载 | ${websiteName}`,
 });
 
-// 当前页面的数据模型
-interface Article extends AppMsgExWithFakeID, Partial<ArticleMetadata> {
-  /**
-   * 文章内容是否已下载
-   */
-  contentDownload: boolean;
+const runtimeConfig = useRuntimeConfig();
+const hasAgGridEnterprise = Boolean(runtimeConfig.public.aggridLicense);
+const sharedGridOptions = createSharedGridOptions(hasAgGridEnterprise);
 
-  /**
-   * 留言内容是否已下载
-   */
+interface Article extends AppMsgExWithFakeID, Partial<ArticleMetadata> {
+  contentDownload: boolean;
   commentDownload: boolean;
 }
 
@@ -132,8 +129,7 @@ const columnDefs = ref<ColDef[]>([
     headerName: '是否已删除',
     field: 'is_deleted',
     cellDataType: 'boolean',
-    filter: 'agSetColumnFilter',
-    filterParams: createBooleanColumnFilterParams('已删除', '未删除'),
+    ...createBooleanColumnFilterDef(hasAgGridEnterprise, '已删除', '未删除'),
     minWidth: 150,
     initialHide: true,
     cellClass: 'flex justify-center items-center',
@@ -142,10 +138,7 @@ const columnDefs = ref<ColDef[]>([
     headerName: '文章状态',
     field: '_status',
     valueFormatter: p => p.value,
-    filter: 'agSetColumnFilter',
-    filterParams: {
-      valueFormatter: (p: ValueFormatterParams) => p.value,
-    },
+    ...createSetColumnFilterDef(hasAgGridEnterprise),
     minWidth: 150,
     initialHide: true,
     cellClass: 'flex justify-center items-center',
@@ -154,8 +147,7 @@ const columnDefs = ref<ColDef[]>([
     headerName: '内容已下载',
     field: 'contentDownload',
     cellDataType: 'boolean',
-    filter: 'agSetColumnFilter',
-    filterParams: createBooleanColumnFilterParams('已下载', '未下载'),
+    ...createBooleanColumnFilterDef(hasAgGridEnterprise, '已下载', '未下载'),
     minWidth: 150,
     cellClass: 'flex justify-center items-center',
   },
@@ -163,8 +155,7 @@ const columnDefs = ref<ColDef[]>([
     field: 'commentDownload',
     headerName: '留言已下载',
     cellDataType: 'boolean',
-    filter: 'agSetColumnFilter',
-    filterParams: createBooleanColumnFilterParams('已下载', '未下载'),
+    ...createBooleanColumnFilterDef(hasAgGridEnterprise, '已下载', '未下载'),
     minWidth: 150,
     cellClass: 'flex justify-center items-center',
   },
@@ -212,7 +203,7 @@ const columnDefs = ref<ColDef[]>([
     field: 'author_name',
     headerName: '作者',
     cellDataType: 'text',
-    filter: 'agSetColumnFilter',
+    ...createSetColumnFilterDef(hasAgGridEnterprise),
     minWidth: 150,
     cellClass: 'flex justify-center items-center',
   },
@@ -220,8 +211,7 @@ const columnDefs = ref<ColDef[]>([
     headerName: '是否原创',
     valueGetter: p => p.data && p.data.copyright_stat === 1 && p.data.copyright_type === 1,
     cellDataType: 'boolean',
-    filter: 'agSetColumnFilter',
-    filterParams: createBooleanColumnFilterParams('原创', '非原创'),
+    ...createBooleanColumnFilterDef(hasAgGridEnterprise, '原创', '非原创'),
     minWidth: 150,
     cellClass: 'flex justify-center items-center',
   },
@@ -230,8 +220,7 @@ const columnDefs = ref<ColDef[]>([
     field: 'is_pay_subscribe',
     valueGetter: p => p.data && p.data.is_pay_subscribe === 1,
     cellDataType: 'boolean',
-    filter: 'agSetColumnFilter',
-    filterParams: createBooleanColumnFilterParams('付费', '免费'),
+    ...createBooleanColumnFilterDef(hasAgGridEnterprise, '付费', '免费'),
     minWidth: 150,
     initialHide: true,
     cellClass: 'flex justify-center items-center',
@@ -250,10 +239,7 @@ const columnDefs = ref<ColDef[]>([
     headerName: '文章类型',
     field: 'item_show_type',
     valueFormatter: p => formatItemShowType(p.value),
-    filter: 'agSetColumnFilter',
-    filterParams: {
-      valueFormatter: (p: ValueFormatterParams) => formatItemShowType(p.value),
-    },
+    ...createSetColumnFilterDef(hasAgGridEnterprise),
     minWidth: 150,
     initialHide: true,
     cellClass: 'flex justify-center items-center',
@@ -261,7 +247,7 @@ const columnDefs = ref<ColDef[]>([
   {
     headerName: '媒体时长',
     field: 'media_duration',
-    valueGetter: params => durationToSeconds(params.data.media_duration), // 用于排序和过滤
+    valueGetter: params => durationToSeconds(params.data.media_duration),
     valueFormatter: params => params.data.media_duration,
     filter: 'agNumberColumnFilter',
     comparator: (a, b) => a - b,
@@ -299,18 +285,21 @@ const columnDefs = ref<ColDef[]>([
   },
 ]);
 
-// 注意，`defu`函数最左边的参数优先级最高
 const gridOptions: GridOptions = defu(
   {
     getRowId: (params: GetRowIdParams) => `${params.data.fakeid}:${params.data.aid}`,
-    statusBar: {
-      statusPanels: [
-        {
-          statusPanel: GridStatusBar,
-          align: 'left',
-        },
-      ],
-    },
+    ...(hasAgGridEnterprise
+      ? {
+          statusBar: {
+            statusPanels: [
+              {
+                statusPanel: GridStatusBar,
+                align: 'left',
+              },
+            ],
+          },
+        }
+      : {}),
   },
   sharedGridOptions
 );
@@ -318,7 +307,6 @@ const gridOptions: GridOptions = defu(
 const gridApi = shallowRef<GridApi | null>(null);
 function onGridReady(params: GridReadyEvent) {
   gridApi.value = params.api;
-
   restoreColumnState();
 }
 
@@ -348,6 +336,7 @@ function onFilterChanged(event: FilterChangedEvent) {
 }
 
 const preferences = usePreferences();
+const toast = toastFactory();
 const hideDeleted = computed(() => (preferences.value as unknown as Preferences).hideDeleted);
 
 const previewArticleRef = ref<typeof PreviewArticle | null>(null);
@@ -358,7 +347,6 @@ function preview(article: Article) {
 
 const loading = ref(false);
 
-// 只能选择单个账号
 const selectedAccount = ref<MpAccount | undefined>();
 
 watch(selectedAccount, newVal => {
@@ -411,6 +399,7 @@ const selectedArticleUrls = computed(() => {
 const contentNotDownloadedCount = computed(() => {
   return selectedArticles.value.filter(article => !article.contentDownload).length;
 });
+type ContentExportType = 'html' | 'text' | 'markdown' | 'obsidian' | 'word' | 'pdf';
 
 const {
   loading: downloadBtnLoading,
@@ -425,14 +414,9 @@ const {
       article.contentDownload = true;
       article._status = '正常';
       updateRow(article);
-
       updateArticleStatus(url, '正常');
-
-      // 修复之前代码逻辑错误导致的数据库状态被误设置为【已删除】
       article.is_deleted = false;
       articleDeleted(url, false);
-    } else {
-      console.warn(`${url} not found in table data when update contentDownload`);
     }
   },
   onStatusChange(url: string, status: string) {
@@ -440,7 +424,6 @@ const {
     if (article) {
       article._status = status;
       updateRow(article);
-
       updateArticleStatus(url, status);
     }
   },
@@ -450,7 +433,6 @@ const {
       article.is_deleted = true;
       article._status = '已删除';
       updateRow(article);
-
       updateArticleStatus(url, '已删除');
       articleDeleted(url);
     }
@@ -465,19 +447,14 @@ const {
       article.commentNum = metadata.commentNum;
 
       if ((preferences.value as unknown as Preferences).downloadConfig.metadataOverrideContent) {
-        // 如果同步下载文章内容，则更新相关字段
         article.contentDownload = true;
         article._status = '正常';
         updateArticleStatus(url, '正常');
-
-        // 修复之前代码逻辑错误导致的数据库状态被误设置为【已删除】
         article.is_deleted = false;
         articleDeleted(url, false);
       }
 
       updateRow(article);
-    } else {
-      console.warn(`${url} not found in table data when update metadata`);
     }
   },
   onComment(url: string) {
@@ -485,11 +462,48 @@ const {
     if (article) {
       article.commentDownload = true;
       updateRow(article);
-    } else {
-      console.warn(`${url} not found in table data when update commentDownload`);
     }
   },
 });
+
+async function ensureSelectedContentDownloaded(): Promise<boolean> {
+  if (selectedArticleUrls.value.length === 0) {
+    toast.warning('提示', '请先选择文章');
+    return false;
+  }
+
+  const missingContentUrls = selectedArticles.value
+    .filter(article => !article.contentDownload)
+    .map(article => article.link);
+  if (missingContentUrls.length === 0) {
+    return true;
+  }
+
+  const status = await download('html', missingContentUrls);
+  if (!status) {
+    return false;
+  }
+
+  const failedCount = status.failed.length + status.deleted.length;
+  if (failedCount > 0) {
+    toast.error(
+      '导出已停止',
+      `有 ${failedCount} 篇文章内容抓取失败，请先处理失败文章后再导出。成功:${status.completed.length}, 失败:${status.failed.length}, 已删除:${status.deleted.length}`
+    );
+    return false;
+  }
+
+  return true;
+}
+
+async function exportContentFile(type: ContentExportType) {
+  const ready = await ensureSelectedContentDownloaded();
+  if (!ready) {
+    return;
+  }
+
+  return exportFile(type, selectedArticleUrls.value, 0);
+}
 
 const {
   loading: exportBtnLoading,
@@ -501,7 +515,6 @@ const {
 
 async function debug() {
   const cache = await getDebugCache('https://mp.weixin.qq.com/s/0IEaqpJIBGykHFKqj-7xqw');
-  console.log(cache);
   if (cache) {
     const html = await cache.file.text();
     console.log(html);
@@ -514,7 +527,6 @@ const copied = ref(false);
 function copyWechatLink() {
   const link = `https://mp.weixin.qq.com/mp/profile_ext?action=home&__biz=${selectedAccount.value?.fakeid}&scene=124#wechat_redirect`;
   navigator.clipboard.writeText(link);
-
   copied.value = true;
   setTimeout(() => {
     copied.value = false;
@@ -524,93 +536,164 @@ function copyWechatLink() {
 
 <template>
   <div class="h-full">
-    <Teleport defer to="#title">
-      <h1 class="text-[28px] leading-[34px] text-slate-12 dark:text-slate-50 font-bold">文章下载</h1>
-    </Teleport>
+    <BasePageHeader title="文章下载" />
 
-    <div class="flex flex-col h-full divide-y divide-gray-200">
-      <!-- 顶部筛选与操作区 -->
-      <header class="flex flex-col items-start lg:flex-row lg:items-center lg:justify-between gap-2 px-3 py-2">
-        <div class="flex flex-col xl:flex-row gap-2">
-          <div class="flex space-x-3">
-            <AccountSelectorForArticle v-model="selectedAccount" class="w-80" />
-          </div>
+    <div class="flex h-full flex-col">
+      <!-- Toolbar -->
+      <header class="flex flex-col gap-3 border-b border-slate-200/80 dark:border-slate-800/80 px-4 py-3">
+        <!-- Row 1: Account selector -->
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <AccountSelectorForArticle v-model="selectedAccount" class="w-full sm:w-80" />
         </div>
-        <div class="flex items-center space-x-2">
-          <UButton v-if="downloadBtnLoading" color="black" @click="stopDownload">停止</UButton>
-          <ButtonGroup
-            :items="[
-              { label: '文章内容', event: 'download-article-html' },
-              { label: '阅读量 (需要Credential)', event: 'download-article-metadata' },
-              { label: '留言内容 (需要Credential)', event: 'download-article-comment' },
-            ]"
-            @download-article-html="download('html', selectedArticleUrls)"
-            @download-article-metadata="download('metadata', selectedArticleUrls)"
-            @download-article-comment="download('comment', selectedArticleUrls)"
-          >
-            <UButton
-              :loading="downloadBtnLoading"
-              :disabled="!selectedAccount"
-              color="white"
-              class="font-mono"
-              :label="downloadBtnLoading ? `抓取中 ${downloadCompletedCount}/${downloadTotalCount}` : '抓取'"
-              trailing-icon="i-heroicons-chevron-down-20-solid"
-            />
-          </ButtonGroup>
 
-          <ButtonGroup
+        <!-- Row 2: Actions -->
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Download Group -->
+          <div class="flex items-center gap-1.5">
+            <UButton v-if="downloadBtnLoading" color="gray" variant="outline" size="sm" @click="stopDownload">
+              <UIcon name="i-lucide:square" class="size-3.5" />
+              停止
+            </UButton>
+            <UDropdown
+              :items="[
+                [
+                  {
+                    label: '文章内容',
+                    icon: 'i-lucide:file-down',
+                    click: () => download('html', selectedArticleUrls),
+                  },
+                ],
+                [
+                  {
+                    label: '阅读量 (需要Credential)',
+                    icon: 'i-lucide:bar-chart-3',
+                    click: () => download('metadata', selectedArticleUrls),
+                  },
+                ],
+                [
+                  {
+                    label: '留言内容 (需要Credential)',
+                    icon: 'i-lucide:message-square',
+                    click: () => download('comment', selectedArticleUrls),
+                  },
+                ],
+              ]"
+              :ui="{ width: 'w-56' }"
+              :popper="{ placement: 'bottom-start' }"
+            >
+              <UButton
+                :loading="downloadBtnLoading"
+                :disabled="selectedArticleUrls.length === 0"
+                color="blue"
+                variant="outline"
+                size="sm"
+                icon="i-lucide:download"
+                :label="downloadBtnLoading ? `抓取中 ${downloadCompletedCount}/${downloadTotalCount}` : '抓取'"
+                trailing-icon="i-lucide:chevron-down"
+              />
+            </UDropdown>
+          </div>
+
+          <!-- Divider -->
+          <div class="divider h-5 mx-1" />
+
+          <!-- Export Group -->
+          <UDropdown
             :items="[
-              { label: 'Excel', event: 'export-article-excel' },
-              { label: 'JSON', event: 'export-article-json' },
-              { label: 'HTML', event: 'export-article-html' },
-              { label: 'Txt', event: 'export-article-text' },
-              { label: 'Markdown', event: 'export-article-markdown' },
-              { label: 'Word (内测中)', event: 'export-article-word' },
-              { label: 'PDF (内测中)', event: 'export-article-pdf' },
+              [{ label: 'Excel', icon: 'i-lucide:table', click: () => exportFile('excel', selectedArticleUrls) }],
+              [{ label: 'JSON', icon: 'i-lucide:file-json', click: () => exportFile('json', selectedArticleUrls) }],
+              [
+                {
+                  label: 'HTML',
+                  icon: 'i-lucide:code',
+                  click: () => exportContentFile('html'),
+                },
+              ],
+              [
+                {
+                  label: 'TXT',
+                  icon: 'i-lucide:file-text',
+                  click: () => exportContentFile('text'),
+                },
+              ],
+              [
+                {
+                  label: 'Markdown',
+                  icon: 'i-lucide:file-code',
+                  click: () => exportContentFile('markdown'),
+                },
+              ],
+              [
+                {
+                  label: 'Obsidian Wiki',
+                  icon: 'i-lucide:network',
+                  click: () => exportContentFile('obsidian'),
+                },
+              ],
+              [
+                {
+                  label: 'Word (内测)',
+                  icon: 'i-lucide:file',
+                  click: () => exportContentFile('word'),
+                },
+              ],
+              [
+                {
+                  label: 'PDF (内测)',
+                  icon: 'i-lucide:file-spreadsheet',
+                  click: () => exportContentFile('pdf'),
+                },
+              ],
             ]"
-            @export-article-excel="exportFile('excel', selectedArticleUrls)"
-            @export-article-json="exportFile('json', selectedArticleUrls)"
-            @export-article-html="exportFile('html', selectedArticleUrls, contentNotDownloadedCount)"
-            @export-article-text="exportFile('text', selectedArticleUrls, contentNotDownloadedCount)"
-            @export-article-markdown="exportFile('markdown', selectedArticleUrls, contentNotDownloadedCount)"
-            @export-article-word="exportFile('word', selectedArticleUrls, contentNotDownloadedCount)"
-            @export-article-pdf="exportFile('pdf', selectedArticleUrls, contentNotDownloadedCount)"
+            :ui="{ width: 'w-56' }"
+            :popper="{ placement: 'bottom-start' }"
           >
             <UButton
               :loading="exportBtnLoading"
-              :disabled="!selectedAccount"
-              color="white"
-              class="font-mono"
+              :disabled="selectedArticleUrls.length === 0"
+              color="gray"
+              variant="outline"
+              size="sm"
+              icon="i-lucide:export"
               :label="exportBtnLoading ? `${exportPhase} ${exportCompletedCount}/${exportTotalCount}` : '导出'"
-              trailing-icon="i-heroicons-chevron-down-20-solid"
+              trailing-icon="i-lucide:chevron-down"
             />
-          </ButtonGroup>
+          </UDropdown>
 
+          <!-- Copy Link -->
           <UButton
             :disabled="!selectedAccount"
-            :icon="copied ? 'i-lucide:check' : 'i-heroicons-link-16-solid'"
-            label="复制公众号链接"
-            :color="copied ? 'green' : 'blue'"
+            :icon="copied ? 'i-lucide:check' : 'i-lucide:link'"
+            color="blue"
+            variant="outline"
+            size="sm"
             @click="copyWechatLink"
-          />
-          <UButton v-if="isDev" @click="debug">调试</UButton>
+          >
+            {{ copied ? '已复制' : '复制链接' }}
+          </UButton>
+
+          <!-- Debug -->
+          <UButton v-if="isDev" color="gray" variant="ghost" size="sm" icon="i-lucide:bug" @click="debug" />
         </div>
       </header>
 
-      <ag-grid-vue
-        style="width: 100%; height: 100%"
-        :loading="loading"
-        :rowData="globalRowData"
-        :columnDefs="columnDefs"
-        :gridOptions="gridOptions"
-        @grid-ready="onGridReady"
-        @filter-changed="onFilterChanged"
-        @column-moved="onColumnStateChange"
-        @column-visible="onColumnStateChange"
-        @column-pinned="onColumnStateChange"
-        @column-resized="onColumnStateChange"
-        @selection-changed="onSelectionChanged"
-      ></ag-grid-vue>
+      <!-- Table -->
+      <div class="flex-1 overflow-hidden">
+        <ag-grid-vue
+          class="h-full w-full"
+          :loading="loading"
+          :rowData="globalRowData"
+          :columnDefs="columnDefs"
+          :gridOptions="gridOptions"
+          @grid-ready="onGridReady"
+          @filter-changed="onFilterChanged"
+          @column-moved="onColumnStateChange"
+          @column-visible="onColumnStateChange"
+          @column-pinned="onColumnStateChange"
+          @column-resized="onColumnStateChange"
+          @selection-changed="onSelectionChanged"
+        ></ag-grid-vue>
+      </div>
     </div>
 
     <PreviewArticle ref="previewArticleRef" />
