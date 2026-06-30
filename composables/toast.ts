@@ -3,27 +3,27 @@ export default () => {
 
   function success(title: string, description: string = '') {
     toast.add({
-      color: 'sky',
-      title: title,
-      description: description,
-      icon: 'i-lucide:sparkles',
+      color: 'blue',
+      title,
+      description,
+      icon: 'i-lucide:check-circle-2',
       timeout: 5000,
     });
   }
   function info(title: string, description: string = '') {
     toast.add({
       color: 'gray',
-      title: title,
-      description: description,
-      icon: 'i-lucide:bell',
+      title,
+      description,
+      icon: 'i-lucide:info',
       timeout: 5000,
     });
   }
   function warning(title: string, description: string = '') {
     toast.add({
       color: 'orange',
-      title: title,
-      description: description,
+      title,
+      description,
       icon: 'i-lucide:triangle-alert',
       timeout: 5000,
     });
@@ -31,9 +31,9 @@ export default () => {
   function error(title: string, description: string = '') {
     toast.add({
       color: 'rose',
-      title: title,
-      description: description,
-      icon: 'i-lucide:skull',
+      title,
+      description,
+      icon: 'i-lucide:x-circle',
       timeout: 5000,
     });
   }

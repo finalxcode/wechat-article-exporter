@@ -13,6 +13,10 @@ const defaultOptions: Partial<Preferences> = {
     exportJsonIncludeComments: true,
     exportJsonIncludeContent: true,
     exportHtmlIncludeComments: true,
+    // Markdown 导出默认配置
+    markdownImageMode: 'local-files',
+    markdownIncludeComments: false,
+    markdownAssetsSubdir: 'assets',
   },
   downloadConfig: {
     forceDownloadContent: false,
