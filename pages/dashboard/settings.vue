@@ -1,19 +1,12 @@
 <template>
   <div class="h-full">
-    <Teleport defer to="#title">
-      <h1 class="text-[28px] leading-[34px] text-slate-12 dark:text-slate-50 font-bold">设置</h1>
-    </Teleport>
+    <BasePageHeader title="设置" />
 
-    <div class="h-full overflow-scroll">
+    <div class="h-full overflow-y-auto px-4 py-4 space-y-4">
+      <SettingExport />
       <SettingProxy />
-      <div class="flex flex-wrap">
-        <SettingExport />
-        <SettingMisc />
-      </div>
-      <!--      <div>-->
-      <!--        <SettingDisplay />-->
-      <!--      </div>-->
-      <div class="h-[30vh]"></div>
+      <SettingMisc />
+      <div class="h-12" />
     </div>
   </div>
 </template>

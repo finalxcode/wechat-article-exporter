@@ -68,8 +68,8 @@ const actions: Action[] = [
           >
         </h2>
         <div class="flex items-center gap-1.5">
-          <UIcon v-if="user.provider === 'GitHub'" name="i-logos:github-icon" class="text-gray-200" />
-          <UIcon v-if="user.provider === 'Google'" name="i-logos:google-icon" class="text-gray-200" />
+          <UIcon v-if="user.provider === 'GitHub'" name="i-logos:github-icon" class="text-slate-300" />
+          <UIcon v-if="user.provider === 'Google'" name="i-logos:google-icon" class="text-slate-300" />
           <span>{{ user.username }}</span>
         </div>
         <div class="mt-3" v-if="user.plan === 'free'">
@@ -86,7 +86,7 @@ const actions: Action[] = [
           <li
             v-for="action in actions"
             :key="action.id"
-            class="px-4 border-t border-gray-200/50 flex justify-between items-center hover:bg-gray-100/60"
+            class="px-4 border-t border-slate-200/50 flex justify-between items-center hover:bg-slate-50 dark:hover:bg-slate-800/60"
           >
             <a @click="action.onClick" class="flex-1 py-2.5 cursor-pointer">{{ action.name }}</a>
           </li>
@@ -99,10 +99,10 @@ const actions: Action[] = [
       <p class="font-serif">Log into with</p>
       <div class="space-y-3 my-3">
         <!-- GitHub -->
-        <UButton @click="loginWithGitHub" block color="white" size="xl" icon="i-logos:github-icon">GitHub</UButton>
+        <UButton @click="loginWithGitHub" block color="gray" size="xl" icon="i-logos:github-icon">GitHub</UButton>
 
         <!-- Google -->
-        <UButton @click="loginWithGoogle" block color="white" size="xl" icon="i-logos:google-icon">Google</UButton>
+        <UButton @click="loginWithGoogle" block color="gray" size="xl" icon="i-logos:google-icon">Google</UButton>
       </div>
     </div>
   </div>

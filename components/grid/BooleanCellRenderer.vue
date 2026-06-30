@@ -13,7 +13,7 @@ defineProps<Props>();
     <span>{{ params.value }}</span>
   </p>
   <p class="flex flex-wrap" v-else>
-    <SquareCheckBig v-if="params.value" class="size-5 text-gray-400" />
-    <Square v-else class="size-5 text-gray-400" />
+    <SquareCheckBig v-if="params.value" class="size-5 text-blue-500" />
+    <Square v-else class="size-5 text-slate-300 dark:text-slate-600" />
   </p>
 </template>

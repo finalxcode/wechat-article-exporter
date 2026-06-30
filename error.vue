@@ -1,10 +1,10 @@
 <template>
   <NuxtLayout>
-    <div class="bg-[#f0f2f5] text-gray-900">
+    <div class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <div class="flex min-h-screen flex-col items-center justify-center text-center">
         <div class="relative mb-8">
           <svg
-            class="h-40 w-40 text-red-500"
+            class="h-40 w-40 text-rose-500"
             fill="none"
             stroke="currentColor"
             stroke-linecap="round"
@@ -20,17 +20,17 @@
           </svg>
         </div>
         <div class="relative">
-          <h1 class="glitch text-6xl font-bold text-[#0A0A0A] md:text-8xl" data-text="ERROR">ERROR</h1>
+          <h1 class="glitch text-6xl font-bold text-slate-950 dark:text-slate-100 md:text-8xl" data-text="ERROR">ERROR</h1>
         </div>
-        <h2 class="mt-4 text-3xl font-bold tracking-tight text-gray-800 sm:text-4xl">出了点小状况</h2>
-        <p class="mt-4 text-base text-gray-600">抱歉，页面出现了一些问题。请稍后重试。</p>
-        <div v-if="errorCode" class="mt-6 text-sm text-gray-500 opacity-75">
+        <h2 class="mt-4 text-3xl font-bold tracking-tight text-slate-800 dark:text-slate-200 sm:text-4xl">出了点小状况</h2>
+        <p class="mt-4 text-base text-slate-600 dark:text-slate-400">抱歉，页面出现了一些问题。请稍后重试。</p>
+        <div v-if="errorCode" class="mt-6 text-sm text-slate-500 dark:text-slate-400 opacity-75">
           <p>
             Error Code: <span class="font-mono">{{ errorCode }}</span>
           </p>
         </div>
         <a
-          class="mt-8 inline-flex items-center justify-center rounded-lg bg-[#0A0A0A] px-5 py-3 text-base font-medium text-white shadow-md transition-transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-[#0A0A0A] focus:ring-offset-2 focus:ring-offset-background-light"
+          class="mt-8 inline-flex items-center justify-center rounded-lg bg-blue-600 px-5 py-3 text-base font-medium text-white shadow-md transition-transform hover:scale-105 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-slate-100 dark:focus:ring-offset-slate-950"
           href="/"
         >
           返回主页
@@ -239,6 +239,6 @@ const errorCode = computed(() => route.query.error);
 
 .glitch::before,
 .glitch::after {
-  background: #f0f2f5;
+  background: inherit;
 }
 </style>

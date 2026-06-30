@@ -18,6 +18,6 @@ function refresh(params: ICellRendererParams): boolean {
 
 <template>
   <div class="mt-0">
-    <UProgress color="sky" :value="count" :max="total" indicator />
+    <UProgress color="blue" :value="count" :max="total" indicator />
   </div>
 </template>

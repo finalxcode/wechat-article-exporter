@@ -40,6 +40,11 @@ interface ExportConfig {
 
   // 导出html中是否包含评论
   exportHtmlIncludeComments: boolean;
+
+  // Markdown 导出配置
+  markdownImageMode?: 'local-files' | 'data-uri';
+  markdownIncludeComments?: boolean;
+  markdownAssetsSubdir?: string;
 }
 
 interface DownloadConfig {

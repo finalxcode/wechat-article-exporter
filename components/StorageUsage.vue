@@ -27,7 +27,9 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <p class="text-sm">
-    本地数据库占用约为 <span class="text-rose-500">{{ usage }}</span>
+  <p class="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+    <UIcon name="i-lucide:database" class="size-3.5 shrink-0" />
+    <span>本地数据库约为</span>
+    <span class="font-medium text-slate-700 dark:text-slate-300">{{ usage }}</span>
   </p>
 </template>

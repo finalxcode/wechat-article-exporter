@@ -1,52 +1,61 @@
 <template>
-  <USlideover v-model="isOpen" side="left" :ui="{ overlay: { background: 'bg-zinc-400/75' } }">
+  <USlideover v-model="isOpen" side="left" :ui="{ overlay: { background: 'bg-slate-900/40 backdrop-blur-sm' } }">
     <div
-      class="rounded-lg divide-y divide-gray-100 dark:divide-gray-800 shadow bg-white dark:bg-gray-900 flex flex-col flex-1 overflow-y-scroll"
+      class="flex flex-col flex-1 overflow-y-scroll rounded-lg divide-y divide-slate-100 bg-white shadow dark:divide-slate-800 dark:bg-slate-900"
     >
-      <div class="sticky top-0 bg-white py-4 px-2 shadow">
+      <div class="sticky top-0 z-10 bg-white/90 py-4 px-2 shadow-sm backdrop-blur-md dark:bg-slate-900/90 dark:shadow-none">
         <SearchAccountForm v-model="accountQuery" @search="searchAccount" />
       </div>
       <div class="flex-1">
-        <ul class="divide-y antialiased">
+        <ul class="divide-y divide-slate-100 antialiased dark:divide-slate-800">
           <li
             v-for="account in accountList"
             :key="account.fakeid"
-            class="flex items-center px-2 py-4 hover:bg-slate-50 hover:cursor-pointer"
+            class="flex items-center gap-3 px-4 py-3.5 transition-colors duration-150 hover:bg-slate-50 hover:cursor-pointer dark:hover:bg-slate-800/60"
             @click="selectAccount(account)"
           >
-            <img class="size-20 mr-2" :src="account.round_head_img" alt="" />
-            <div class="flex-1">
-              <div class="flex justify-between">
-                <p class="font-semibold">{{ account.nickname }}</p>
-                <p class="text-sky-500 font-medium">
-                  {{ ACCOUNT_TYPE[account.service_type] }}
+            <img
+              class="size-16 shrink-0 rounded-full ring-1 ring-slate-200 dark:ring-slate-700"
+              :src="account.round_head_img"
+              alt=""
+            />
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-2">
+                <p class="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  {{ account.nickname }}
                 </p>
+                <BaseTag color="primary" size="sm">{{ ACCOUNT_TYPE[account.service_type] }}</BaseTag>
               </div>
-              <p class="text-gray-500 text-sm">微信号: {{ account.alias || '未设置' }}</p>
-              <p class="text-sm mt-2">{{ account.signature }}</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                微信号: {{ account.alias || '未设置' }}
+              </p>
+              <p v-if="account.signature" class="mt-1.5 text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
+                {{ account.signature }}
+              </p>
             </div>
           </li>
         </ul>
 
-        <p v-if="loading" class="flex justify-center items-center my-2 py-2">
-          <Loader :size="28" class="animate-spin text-slate-500" />
+        <!-- Loading state -->
+        <div v-if="loading" class="flex justify-center py-8">
+          <UIcon name="i-lucide:loader-circle" class="size-7 animate-spin text-blue-500" />
+        </div>
+        <!-- No more data -->
+        <p v-else-if="noMoreData" class="py-6 text-center text-xs text-slate-400 dark:text-slate-500">
+          已全部加载完毕
         </p>
-        <p v-else-if="noMoreData" class="text-center mt-2 py-2 text-slate-400">已全部加载完毕</p>
-        <button
-          v-else-if="accountList.length > 0"
-          @click="loadData"
-          class="block mx-auto my-2 h-10 px-6 font-semibold rounded-md border border-slate-200 text-slate-900 dark:text-slate-300 hover:border-slate-400"
-          type="button"
-        >
-          加载更多
-        </button>
+        <!-- Load more -->
+        <div v-else-if="accountList.length > 0" class="flex justify-center py-4">
+          <UButton color="gray" variant="outline" size="sm" :loading="loading" @click="loadData">
+            加载更多
+          </UButton>
+        </div>
       </div>
     </div>
   </USlideover>
 </template>
 
 <script setup lang="ts">
-import { Loader } from 'lucide-vue-next';
 import { getAccountList } from '~/apis';
 import LoginModal from '~/components/modal/Login.vue';
 import { ACCOUNT_LIST_PAGE_SIZE, ACCOUNT_TYPE } from '~/config';

@@ -1,42 +1,44 @@
 <template>
-  <UCard class="mx-4 mt-10">
+  <UCard class="w-full">
     <template #header>
-      <h3 class="text-2xl font-semibold">代理节点</h3>
-      <p class="text-sm text-slate-10 font-serif">
-        若此处留空，则网站将使用
-        <ExternalLink :href="docsWebSite + '/get-started/proxy.html'" text="公共代理" /> 进行资源下载。
-      </p>
-      <p>
-        <ExternalLink :href="docsWebSite + '/get-started/private-proxy.html'" text="如何搭建代理节点？" />
+      <div class="flex items-center gap-2">
+        <UIcon name="i-lucide:server" class="size-5 text-blue-500" />
+        <h3 class="text-base font-semibold text-slate-900 dark:text-slate-100">代理节点</h3>
+      </div>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+        若此处留空，则使用
+        <ExternalLink :href="docsWebSite + '/get-started/proxy.html'" text="公共代理" class="inline" />
+        进行资源下载。
       </p>
     </template>
 
-    <div class="flex space-x-10">
-      <textarea
-        class="h-[400px] flex-1 p-2 border rounded resize-none font-mono"
-        v-model="textareaValue"
-        spellcheck="false"
-        placeholder="请填写私有部署的代理地址，一行一个"
-      ></textarea>
-      <div class="flex-1 flex-shrink-0">
-        <div class="my-5">
-          <p>代理节点地址要求：</p>
-          <ol>
-            <li>
-              <p>1. 以 <code class="text-rose-500 font-mono">http/https</code> 开头的绝对路径地址。</p>
-              <p>
-                2. 该地址在使用时后面会自动拼接
-                <code class="text-rose-500 font-mono">?url=</code> 等参数，请确保格式正确。
-              </p>
-            </li>
-          </ol>
-          <p class="mt-3">代理示例：</p>
-          <p><code class="text-rose-500 font-mono">https://wproxy-01.deno.dev</code></p>
-          <p><code class="text-rose-500 font-mono">https://wproxy-01.deno.dev/</code></p>
+    <div class="flex flex-col gap-4">
+      <div class="flex flex-col lg:flex-row gap-4">
+        <textarea
+          class="input-base flex-1 h-[320px] p-3 font-mono text-sm resize-y"
+          v-model="textareaValue"
+          spellcheck="false"
+          placeholder="请填写私有部署的代理地址，一行一个"
+        />
+        <div class="lg:w-72 flex-shrink-0 space-y-3">
+          <div class="surface-muted p-3">
+            <h4 class="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">地址要求</h4>
+            <ul class="text-xs text-slate-500 dark:text-slate-400 space-y-1.5 list-disc list-inside">
+              <li>以 <code class="px-1.5 py-0.5 rounded bg-slate-200/60 dark:bg-slate-700/60 font-mono text-xs">http/https</code> 开头的绝对路径</li>
+              <li>会自动拼接 <code class="px-1.5 py-0.5 rounded bg-slate-200/60 dark:bg-slate-700/60 font-mono text-xs">?url=</code> 等参数</li>
+            </ul>
+          </div>
+          <div class="surface-muted p-3">
+            <h4 class="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">示例</h4>
+            <code class="text-xs font-mono text-blue-600 dark:text-blue-400 block">https://wproxy-01.deno.dev</code>
+          </div>
+          <div class="flex items-center gap-2">
+            <UButton type="submit" @click="save" color="blue" size="sm" class="flex-1" :disabled="saveBtnDisabled">
+              {{ saveBtnText }}
+            </UButton>
+            <ExternalLink :href="docsWebSite + '/get-started/private-proxy.html'" text="搭建指南" size="sm" variant="outline" color="gray" />
+          </div>
         </div>
-        <UButton type="submit" @click="save" color="black" class="w-20 mt-5 justify-center disabled:bg-slate-10">{{
-          saveBtnText
-        }}</UButton>
       </div>
     </div>
   </UCard>
@@ -50,6 +52,8 @@ import type { Preferences } from '~/types/preferences';
 const preferences: Ref<Preferences> = usePreferences() as unknown as Ref<Preferences>;
 
 const textareaValue = ref('');
+const saveBtnDisabled = ref(false);
+
 const proxyList = computed(() => {
   return textareaValue.value
     .split('\n')
@@ -63,15 +67,23 @@ onMounted(() => {
     if (configuredProxyList.length > 0) {
       textareaValue.value = configuredProxyList.join('\n');
     }
-  } catch (e) {}
+  } catch {
+    // ignore
+  }
 });
 
 const saveBtnText = ref('保存');
 async function save() {
-  saveBtnText.value = '保存成功';
-  setTimeout(() => {
+  saveBtnDisabled.value = true;
+  saveBtnText.value = '保存中...';
+  try {
     (preferences.value as Preferences).privateProxyList = proxyList.value;
-    saveBtnText.value = '保存';
-  }, 1000);
+    saveBtnText.value = '已保存';
+  } finally {
+    setTimeout(() => {
+      saveBtnDisabled.value = false;
+      saveBtnText.value = '保存';
+    }, 1500);
+  }
 }
 </script>

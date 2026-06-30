@@ -8,6 +8,7 @@ import type { LogoutResponse } from '~/types/types';
 
 const loginAccount = useLoginAccount();
 const modal = useModal();
+const { validateAuthKey } = useAuthKeyCheck();
 
 const now = ref(new Date());
 const distance = computed(() => {
@@ -80,7 +81,6 @@ const logoutBtnLoading = ref(false);
 async function logout() {
   logoutBtnLoading.value = true;
   const { statusCode, statusText } = await request<LogoutResponse>('/api/web/mp/logout');
-  // 接口调用失败时，提示消息，但是不阻止前端退出
   if (statusCode !== 200) {
     alert(statusText);
   }
@@ -90,6 +90,9 @@ async function logout() {
 
 let timer: number;
 onMounted(() => {
+  if (loginAccount.value) {
+    void validateAuthKey();
+  }
   timer = window.setInterval(() => {
     now.value = new Date();
   }, 1000);
@@ -100,42 +103,63 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <footer class="flex flex-col space-y-2 pt-3 border-t dark:border-slate-600">
+  <footer class="border-t border-slate-200/80 pt-4 mt-2 dark:border-slate-800/80">
     <div v-if="loginAccount" class="space-y-3">
-      <div class="flex items-center space-x-2">
-        <img
+      <!-- Avatar + Name -->
+      <div class="flex items-center gap-3">
+        <div
           v-if="loginAccount.avatar"
-          :src="IMAGE_PROXY + loginAccount.avatar"
-          alt=""
-          class="rounded-full size-10 ring-1 ring-gray-300"
-        />
-        <UTooltip
-          v-if="loginAccount.nickname"
-          class="flex-1 overflow-hidden"
-          :popper="{ placement: 'top-start', offsetDistance: 16 }"
+          class="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-100 ring-2 ring-blue-500/15 dark:bg-slate-800 dark:ring-blue-400/15"
         >
-          <template #text>
-            <span>{{ loginAccount.nickname }}</span>
-          </template>
-          <span class="whitespace-nowrap text-ellipsis overflow-hidden">{{ loginAccount.nickname }}</span>
-        </UTooltip>
-
+          <img :src="IMAGE_PROXY + loginAccount.avatar" alt="" class="size-full object-cover" />
+        </div>
+        <div class="flex min-w-0 flex-1 flex-col">
+          <span class="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+            {{ loginAccount.nickname || '公众号' }}
+          </span>
+          <span class="text-xs text-slate-500 dark:text-slate-400">
+            剩余 {{ distance }}
+          </span>
+        </div>
         <UButton
-          icon="i-heroicons-arrow-left-start-on-rectangle-16-solid"
+          icon="i-lucide:log-out"
+          color="rose"
+          variant="ghost"
+          size="xs"
           :loading="logoutBtnLoading"
-          class="bg-slate-10 hover:bg-rose-500 disabled:bg-rose-500"
+          class="-mr-1"
           @click="logout"
-          >退出
-        </UButton>
+        />
       </div>
-      <div class="text-sm">
-        <span>登录信息过期时间还剩: </span>
-        <span class="font-mono" :class="warning ? 'text-rose-500' : 'text-green-500'">{{ distance }}</span>
+
+      <!-- Expiry status pill -->
+      <div
+        :class="[
+          'flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors',
+          warning
+            ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400'
+            : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400',
+        ]"
+      >
+        <UIcon
+          :name="warning ? 'i-lucide:alert-triangle' : 'i-lucide:shield-check'"
+          class="size-3.5 shrink-0"
+        />
+        <span>{{ warning ? '登录即将过期' : '登录状态正常' }}</span>
       </div>
     </div>
-    <div v-else>
-      <UButton color="gray" variant="solid" @click="login">登录公众号</UButton>
+    <div v-else class="flex flex-col gap-2.5">
+      <UButton
+        block
+        color="blue"
+        icon="i-lucide:qr-code"
+        size="md"
+        class="shadow-sm shadow-blue-500/20 transition-transform active:scale-[0.99]"
+        @click="login"
+      >
+        登录公众号
+      </UButton>
+      <StorageUsage />
     </div>
-    <StorageUsage />
   </footer>
 </template>

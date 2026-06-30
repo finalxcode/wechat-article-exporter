@@ -1,95 +1,115 @@
 <template>
-  <UCard class="mx-4 mt-10 flex-1">
+  <UCard class="w-full">
     <template #header>
-      <h3 class="text-2xl font-semibold">导出选项</h3>
-      <p class="text-sm text-slate-10 font-serif">配置文章的导出选项</p>
+      <div class="flex items-center gap-2">
+        <UIcon name="i-lucide:download" class="size-5 text-blue-500" />
+        <h3 class="text-base font-semibold text-slate-900 dark:text-slate-100">导出选项</h3>
+      </div>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">配置文章的导出格式和行为</p>
     </template>
 
-    <div class="flex flex-col space-y-5">
+    <div class="flex flex-col gap-5">
+      <!-- Directory name -->
       <div>
-        <p class="mb-2">
-          <span class="mr-3">导出目录名:</span>
-          <span class="inline-block w-8">
-            <UPopover mode="hover" :popper="{ placement: 'right' }">
-              <UButton color="white" size="sm" trailing-icon="i-heroicons:variable-16-solid" />
-
+        <div class="flex items-center gap-2 mb-1.5">
+          <label class="text-sm font-medium text-slate-700 dark:text-slate-300">导出目录名</label>
+          <span class="inline-flex">
+            <UPopover mode="hover" :popper="{ placement: 'right' }" size="lg">
+              <UButton color="gray" variant="ghost" size="xs" icon="i-lucide:info" class="size-5" />
               <template #panel>
-                <div class="p-4">
-                  <p class="my-2 text-sm text-gray-500">
-                    使用 <code class="px-1 py-0.5 bg-gray-100 dark:bg-gray-800 rounded font-mono text-xs">${变量名}</code> 的格式插入变量，例如：<code class="px-1 py-0.5 bg-gray-100 dark:bg-gray-800 rounded font-mono text-xs">${YYYY}-${MM}-${DD}_${title}</code>
+                <div class="p-4 max-w-lg">
+                  <p class="mb-3 text-sm text-slate-500">
+                    使用 <code class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-xs">${变量名}</code> 格式插入变量
                   </p>
-                  <p class="my-2 font-medium">支持的变量：</p>
-                  <table class="w-full border-collapse border">
-                    <tbody>
-                      <tr>
-                        <th class="w-20">变量</th>
-                        <th class="w-32">含义</th>
-                        <th class="w-20">变量</th>
-                        <th class="w-32">含义</th>
-                      </tr>
-                      <tr v-for="(item, idx) in variables" :key="idx">
-                        <td class="text-center">{{ item[0].name }}</td>
-                        <td class="text-center">{{ item[0].description }}</td>
-                        <td class="text-center">{{ item[1].name }}</td>
-                        <td class="text-center">{{ item[1].description }}</td>
-                      </tr>
-                    </tbody>
-                  </table>
+                  <p class="mb-2 text-sm font-medium text-slate-700 dark:text-slate-300">支持的变量：</p>
+                  <div class="grid grid-cols-2 gap-x-4 gap-y-1">
+                    <div v-for="(item, idx) in variables" :key="idx" class="flex items-center gap-2 text-sm">
+                      <code class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-xs">{{ item.name }}</code>
+                      <span class="text-slate-500 dark:text-slate-400">{{ item.description }}</span>
+                    </div>
+                  </div>
                 </div>
               </template>
             </UPopover>
           </span>
-        </p>
-        <p class="text-sm mb-2 text-gray-500">影响 <span class="font-mono">html/txt/markdown/word/pdf</span> 的导出</p>
+        </div>
         <UInput
-          placeholder="目录名格式"
-          class="w-[600px] font-mono"
+          placeholder="${account}/${YYYY-MM-DD}-${title}"
+          class="w-full font-mono text-sm"
           name="dirname"
           v-model="preferences.exportConfig.dirname"
         />
-        <p class="mt-2 text-sm text-gray-500">
-          <span class="mr-1">预览:</span>
-          <span class="font-mono text-gray-700 dark:text-gray-300">{{ dirnamePreview }}</span>
+        <p class="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+          预览: <span class="font-mono text-slate-700 dark:text-slate-300">{{ dirnamePreview }}</span>
         </p>
       </div>
-      <div>
-        <p class="mb-2 flex items-center gap-3">
-          <span>目录名最大长度:</span>
-          <span class="text-xs text-gray-500">(0表示不限制)</span>
-          <UInput
-            class=""
-            placeholder="目录名最大长度"
-            v-model="preferences.exportConfig.maxlength"
-            type="number"
-            min="0"
-          />
-        </p>
+
+      <!-- Max length -->
+      <div class="flex items-center gap-3">
+        <label class="text-sm font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">目录名最大长度</label>
+        <UInput
+          v-model="preferences.exportConfig.maxlength"
+          type="number"
+          min="0"
+          size="sm"
+          class="w-24"
+          placeholder="0 = 不限制"
+        />
+        <span class="text-xs text-slate-500">0 表示不限制</span>
       </div>
-      <div>
+
+      <!-- Checkboxes -->
+      <div class="flex flex-col gap-2.5">
         <UCheckbox
           v-model="preferences.exportConfig.exportExcelIncludeContent"
-          name="exportExcelIncludeContent"
           label="导出 Excel 中包含文章内容"
+          size="sm"
         />
-      </div>
-      <div>
         <UCheckbox
           v-model="preferences.exportConfig.exportJsonIncludeContent"
-          name="exportJsonIncludeContent"
           label="导出 JSON 中包含文章内容"
+          size="sm"
         />
         <UCheckbox
           v-model="preferences.exportConfig.exportJsonIncludeComments"
-          name="exportJsonIncludeComments"
           label="导出 JSON 中包含留言数据"
+          size="sm"
         />
-      </div>
-      <div>
         <UCheckbox
           v-model="preferences.exportConfig.exportHtmlIncludeComments"
-          name="exportHtmlIncludeComments"
           label="导出 HTML 中包含留言数据"
+          size="sm"
         />
+      </div>
+
+      <!-- Markdown section -->
+      <div class="border-t border-slate-200 dark:border-slate-700 pt-4">
+        <div class="flex items-center gap-2 mb-3">
+          <UIcon name="i-lucide:file-code" class="size-4.5 text-emerald-500" />
+          <h4 class="text-sm font-semibold text-slate-700 dark:text-slate-300">Markdown 导出</h4>
+        </div>
+        <div class="flex flex-col gap-3">
+          <div class="flex items-center gap-3">
+            <label class="text-sm text-slate-700 dark:text-slate-300 whitespace-nowrap">图片模式</label>
+            <URadioGroup
+              v-model="preferences.exportConfig.markdownImageMode"
+              options="[
+                { label: '本地文件', value: 'local-files' },
+                { label: 'Data URI 内嵌', value: 'data-uri' },
+              ]"
+              size="sm"
+            />
+          </div>
+          <div class="flex items-center gap-3">
+            <label class="text-sm text-slate-700 dark:text-slate-300 whitespace-nowrap">资源子目录</label>
+            <UInput
+              v-model="preferences.exportConfig.markdownAssetsSubdir"
+              size="sm"
+              class="w-32 font-mono text-sm"
+              placeholder="assets"
+            />
+          </div>
+        </div>
       </div>
     </div>
   </UCard>
@@ -135,41 +155,5 @@ const _variables = [
   { name: 'HH', description: '时' },
   { name: 'mm', description: '分' },
 ];
-const variables = Array.from({ length: Math.ceil(_variables.length / 2) }, (_, i) => [
-  _variables[i * 2] ?? {},
-  _variables[i * 2 + 1] ?? {},
-]);
+const variables = _variables;
 </script>
-
-<style scoped>
-table th {
-  padding: 0.5rem 0.25rem;
-}
-table td {
-  border: 1px solid #00002d17;
-  padding: 0.25rem 0.5rem;
-}
-
-td:first-child,
-th:first-child {
-  border-left: none;
-}
-
-td:last-child,
-th:last-child {
-  border-right: none;
-}
-
-th {
-  border: 1px solid #00002d17;
-  border-top: none;
-}
-
-tr:nth-child(even) {
-  background-color: #00005506;
-}
-
-tr:hover {
-  background-color: #00005506;
-}
-</style>

@@ -1,110 +1,74 @@
 <template>
-  <UCard class="mx-4 mt-10 flex-1">
+  <UCard class="w-full">
     <template #header>
-      <h3 class="text-2xl font-semibold">其他</h3>
+      <div class="flex items-center gap-2">
+        <UIcon name="i-lucide:sliders" class="size-5 text-blue-500" />
+        <h3 class="text-base font-semibold text-slate-900 dark:text-slate-100">其他</h3>
+      </div>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">通用设置和同步配置</p>
     </template>
 
-    <div class="flex">
-      <div class="flex-1 flex flex-col space-y-3">
-        <div class="flex gap-1">
-          <UCheckbox v-model="preferences.hideDeleted" name="hideDeleted" label="隐藏已删除文章" />
-          <UPopover mode="hover" :popper="{ placement: 'top' }">
-            <template #panel>
-              <p class="max-w-[300px] p-3 text-sm text-gray-500">
-                是否在文章下载表格中显示已删除的文章。<br />
-                若勾选该选项，则文章下载表格将过滤掉已经被删除的文章(无论文章内容是否已被下载)。
-              </p>
-            </template>
-            <UIcon color="gray" name="i-heroicons:question-mark-circle-16-solid" class="size-5" />
-          </UPopover>
+    <div class="flex flex-col gap-5">
+      <div class="flex flex-col gap-3 sm:flex-row sm:gap-6">
+        <div class="flex flex-col gap-3 flex-1">
+          <div class="flex items-center gap-2">
+            <UCheckbox v-model="preferences.hideDeleted" name="hideDeleted" label="隐藏已删除文章" size="sm" />
+            <HelpTooltip text="是否在文章下载表格中显示已删除的文章。若勾选，则过滤掉已删除的文章。" />
+          </div>
+
+          <div class="flex items-center gap-2">
+            <UCheckbox v-model="preferences.downloadConfig.forceDownloadContent" name="forceDownloadContent" label="强制下载文章内容" size="sm" />
+            <HelpTooltip text="忽略已缓存内容，强制重新下载最新文章内容。" />
+          </div>
+
+          <div class="flex items-center gap-2">
+            <UCheckbox v-model="preferences.downloadConfig.metadataOverrideContent" name="metadataOverrideContent" label="抓取阅读量时覆盖文章内容" size="sm" />
+            <HelpTooltip text="抓取阅读量时同时下载文章内容并保存到缓存（会占用存储空间）。" />
+          </div>
         </div>
 
-        <div class="flex gap-1">
-          <UCheckbox
-            v-model="preferences.downloadConfig.forceDownloadContent"
-            name="forceDownloadContent"
-            label="强制下载文章内容"
-          />
-          <UPopover mode="hover" :popper="{ placement: 'top' }">
-            <template #panel>
-              <p class="max-w-[300px] p-3 text-sm text-gray-500">
-                在抓取文章内容时，若该文章内容已被下载，则会跳过抓取过程。<br />
-                若勾选该选项，则会忽略已缓存内容，强制重新下载最新文章内容。<br />
-              </p>
-            </template>
-            <UIcon color="gray" name="i-heroicons:question-mark-circle-16-solid" class="size-5" />
-          </UPopover>
-        </div>
-
-        <div class="flex gap-1">
-          <UCheckbox
-            v-model="preferences.downloadConfig.metadataOverrideContent"
-            name="metadataOverrideContent"
-            label="抓取阅读量时是否覆盖文章内容"
-          />
-          <UPopover mode="hover" :popper="{ placement: 'top' }">
-            <template #panel>
-              <p class="max-w-[300px] p-3 text-sm text-gray-500">
-                在抓取阅读量时，会同时下载文章内容。<br />
-                若勾选该选项，则文章内容会同时保存到缓存中(会占用一定的存储空间)。
-              </p>
-            </template>
-            <UIcon color="gray" name="i-heroicons:question-mark-circle-16-solid" class="size-5" />
-          </UPopover>
+        <div class="flex flex-col gap-3 flex-1">
+          <div class="flex items-center gap-2">
+            <span class="text-sm text-slate-700 dark:text-slate-300">公众号同步频率</span>
+            <HelpTooltip text="每次抓取间隔秒数。值越小同步越快，但容易被封号。推荐不小于 3 秒。" />
+          </div>
+          <div class="flex items-center gap-2">
+            <UInput
+              type="number"
+              v-model="preferences.accountSyncSeconds"
+              size="sm"
+              class="w-24 font-mono"
+            />
+            <span class="text-xs text-slate-500">秒</span>
+          </div>
         </div>
       </div>
-      <div class="flex-1">
-        <div>
-          <p class="flex">
-            <span class="text-sm">公众号同步频率：</span>
-            <UPopover mode="hover" :popper="{ placement: 'top' }">
-              <template #panel>
-                <p class="max-w-[300px] p-3 text-sm text-gray-500">
-                  在同步公众号文章数据时，程序会自动抓取该公众号的所有文章，直到所有数据同步完成。<br />
-                  该选项用于控制抓取频率，比如设置为 5
-                  就表示每五秒抓取一次。该数据越小，同步的越快，但是容易被封号。推荐不小于3
-                </p>
-              </template>
-              <UIcon color="gray" name="i-heroicons:question-mark-circle-16-solid" class="size-5" />
-            </UPopover>
-          </p>
-          <UInput
-            type="number"
-            v-model="preferences.accountSyncSeconds"
-            placeholder="配置公众号同步频率"
-            class="w-52 font-mono"
-          >
-            <template #trailing>
-              <span class="text-gray-500 dark:text-gray-400 text-xs">秒</span>
-            </template>
-          </UInput>
+
+      <div class="surface-muted p-4">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-sm font-medium text-slate-700 dark:text-slate-300">
+            同步时间范围
+            <span class="ml-1 text-xs text-slate-500 font-normal">(从当前时间往前同步)</span>
+          </span>
+          <span class="text-xs font-medium text-blue-600 dark:text-blue-400">实际范围: {{ getActualDateRange() }}</span>
         </div>
-      </div>
-    </div>
-    <div class="border border-slate-200 p-3 rounded-md mt-5">
-      <p class="flex justify-between items-center mb-3">
-        <span class="text-xl font-medium">
-          同步时间范围:
-          <span class="text-xs text-slate-500">(说明: 只能从当前时间开始往前同步)</span>
-        </span>
-        <span class="text-sm text-blue-500 font-medium">实际同步范围: {{ getActualDateRange() }}</span>
-      </p>
 
-      <div class="flex gap-3">
-        <USelectMenu
-          class="w-1/2"
-          v-model="preferences.syncDateRange"
-          :options="DURATION_OPTIONS"
-          value-attribute="value"
-          option-attribute="label"
-        />
-        <UPopover v-if="preferences.syncDateRange === 'point'" :popper="{ placement: 'bottom-start' }">
-          <UButton color="gray" icon="i-heroicons-calendar-days-20-solid" :label="formatDate()" />
-
-          <template #panel="{ close }">
-            <BaseDatePicker v-model="preferences.syncDatePoint" is-required @close="close" />
-          </template>
-        </UPopover>
+        <div class="flex gap-3 items-center">
+          <USelectMenu
+            v-model="preferences.syncDateRange"
+            :options="DURATION_OPTIONS"
+            value-attribute="value"
+            option-attribute="label"
+            size="sm"
+            class="w-48"
+          />
+          <UPopover v-if="preferences.syncDateRange === 'point'" :popper="{ placement: 'bottom-start' }">
+            <UButton color="gray" variant="outline" size="sm" icon="i-lucide:calendar" :label="formatDate()" />
+            <template #panel="{ close }">
+              <BaseDatePicker v-model="preferences.syncDatePoint" is-required @close="close" />
+            </template>
+          </UPopover>
+        </div>
       </div>
     </div>
   </UCard>

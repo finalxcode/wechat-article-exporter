@@ -1,11 +1,10 @@
 <template>
   <div class="flex flex-col h-full">
-    <Teleport defer to="#title">
-      <h1 class="text-[28px] leading-[34px] text-slate-12 dark:text-slate-50 font-bold">API</h1>
-    </Teleport>
-    <div class="flex-1 p-6 overflow-scroll space-y-20">
+    <BasePageHeader title="API" />
+    <div class="flex-1 px-6 py-4 overflow-scroll space-y-16">
       <ApiSummary />
       <ApiDocument v-for="(api, idx) in apis" :key="idx" v-bind="api" :index="idx + 1" />
+      <div class="h-12" />
     </div>
   </div>
 </template>

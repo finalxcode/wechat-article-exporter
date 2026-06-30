@@ -19,18 +19,18 @@
       <UAvatar :src="IMAGE_PROXY + account.round_head_img" size="sm" />
       <div>
         <p class="text-[16px]">{{ account.nickname }}</p>
-        <p class="text-gray-500 text-sm">合集数: {{ account.albums.length }}</p>
+        <p class="text-slate-500 dark:text-slate-400 text-sm">合集数: {{ account.albums.length }}</p>
       </div>
     </template>
     <template #option-empty="{ query }">
       未找到匹配「{{ query }}」的公众号<br />请先在「<NuxtLink
         to="/dashboard/account"
-        class="text-blue-500 hover:underline"
+        class="text-blue-600 hover:underline dark:text-blue-400"
         >公众号管理</NuxtLink
       >」中添加
     </template>
     <template #empty>
-      暂无公众号，请先在「<NuxtLink to="/dashboard/account" class="text-blue-500 hover:underline">公众号管理</NuxtLink
+      暂无公众号，请先在「<NuxtLink to="/dashboard/account" class="text-blue-600 hover:underline dark:text-blue-400">公众号管理</NuxtLink
       >」中添加
     </template>
   </USelectMenu>

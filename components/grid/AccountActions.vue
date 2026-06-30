@@ -25,7 +25,7 @@ const isLoading = computed(() => props.params.isSyncing && props.params.node.id 
 
 <template>
   <div class="flex items-center justify-center gap-3">
-    <UButton v-if="isLoading" color="green" size="xs" variant="solid" @click="stop">
+    <UButton v-if="isLoading" color="emerald" size="xs" variant="solid" @click="stop">
       <Loader :size="14" class="animate-spin" />
       停止</UButton
     >
@@ -34,6 +34,7 @@ const isLoading = computed(() => props.params.isSyncing && props.params.node.id 
       icon="i-heroicons:arrow-path-rounded-square-20-solid"
       color="blue"
       size="xs"
+      variant="ghost"
       :disabled="isDisabled"
       @click="sync"
     ></UButton>

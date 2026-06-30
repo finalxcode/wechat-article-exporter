@@ -21,18 +21,22 @@ import LoginModal from '~/components/modal/Login.vue';
 import toastFactory from '~/composables/toast';
 import useLoginCheck from '~/composables/useLoginCheck';
 import { IMAGE_PROXY, websiteName } from '~/config';
-import { sharedGridOptions } from '~/config/shared-grid-options';
+import { createSharedGridOptions } from '~/config/shared-grid-options';
 import { deleteAccountData } from '~/store/v2';
 import { getArticleCache, hitCache } from '~/store/v2/article';
 import { getAllInfo, getInfoCache, importMpAccounts, type MpAccount } from '~/store/v2/info';
 import type { AccountManifest } from '~/types/account';
 import type { Preferences } from '~/types/preferences';
 import { exportAccountJsonFile } from '~/utils/exporter';
-import { createBooleanColumnFilterParams, createDateColumnFilterParams } from '~/utils/grid';
+import { createBooleanColumnFilterDef, createDateColumnFilterParams } from '~/utils/grid';
 
 useHead({
   title: `公众号管理 | ${websiteName}`,
 });
+
+const runtimeConfig = useRuntimeConfig();
+const hasAgGridEnterprise = Boolean(runtimeConfig.public.aggridLicense);
+const sharedGridOptions = createSharedGridOptions(hasAgGridEnterprise);
 
 interface PromiseInstance {
   resolve: (value: unknown) => void;
@@ -48,7 +52,6 @@ const syncToTimestamp = getSyncTimestamp();
 
 const preferences = usePreferences();
 
-// 账号事件总线，用于和 Credentials 面板保持列表同步
 const { accountEventBus } = useAccountEventBus();
 accountEventBus.on(event => {
   if (event === 'account-added' || event === 'account-removed') {
@@ -59,9 +62,8 @@ accountEventBus.on(event => {
 const searchAccountDialogRef = ref<typeof GlobalSearchAccountDialog | null>(null);
 
 const addBtnLoading = ref(false);
-function addAccount() {
-  if (!checkLogin()) return;
-
+async function addAccount() {
+  if (!(await checkLogin())) return;
   searchAccountDialogRef.value!.open();
 }
 async function onSelectAccount(account: MpAccount) {
@@ -70,23 +72,18 @@ async function onSelectAccount(account: MpAccount) {
   await refresh();
   addBtnLoading.value = false;
   toast.success('公众号添加成功', `已成功添加公众号【${account.nickname}】，并同步了第一页的文章数据`);
-  // 通知 Credentials 面板按钮立即变更为“已添加”
   accountEventBus.emit('account-added', { fakeid: account.fakeid });
 }
 
-// 表示同步过程中是否执行了取消操作
 const isCanceled = ref(false);
 const isDeleting = ref(false);
 const isSyncing = ref(false);
-
-// 当前正在同步的公众号id
 const syncingRowId = ref<string | null>(null);
-
 const syncTimer = ref<number | null>(null);
 
 async function _load(account: MpAccount, begin: number, loadMore: boolean, promise: PromiseInstance) {
   if (isCanceled.value) {
-    isCanceled.value = false; // 这里需要将状态复位
+    isCanceled.value = false;
     promise.reject(new Error('已取消同步'));
     return;
   }
@@ -108,25 +105,20 @@ async function _load(account: MpAccount, begin: number, loadMore: boolean, promi
     return;
   }
 
-  const count = articles.filter(article => article.itemidx === 1).length; // 消息数
+  const count = articles.filter(article => article.itemidx === 1).length;
   begin += count;
 
-  // 检查是否可以「快进」，也就是存在比 lastArticle 更早的缓存数据
-  // todo: 这里还可以继续优化，防止出现多段不连续的范围
   const lastArticle = articles.at(-1);
   if (lastArticle && lastArticle.create_time < account.last_update_time!) {
     if (await hitCache(account.fakeid, lastArticle.create_time)) {
       const cachedArticles = await getArticleCache(account.fakeid, lastArticle.create_time);
-
-      // 更新 begin 参数
-      const count = cachedArticles.filter(article => article.itemidx === 1).length;
-      begin += count;
+      const c = cachedArticles.filter(article => article.itemidx === 1).length;
+      begin += c;
       articles.push(...cachedArticles);
     }
   }
 
   if (articles.at(-1)!.create_time < syncToTimestamp) {
-    // 已同步到配置的时间范围
     loadMore = false;
   }
 
@@ -151,15 +143,12 @@ async function _load(account: MpAccount, begin: number, loadMore: boolean, promi
   }
 }
 
-// 同步指定公众号
 async function loadAccountArticle(account: MpAccount, loadMore = true) {
   return new Promise((resolve, reject) => {
     const promise: PromiseInstance = { resolve, reject };
-
     _load(account, 0, loadMore, promise).catch(e => {
       syncingRowId.value = null;
       isSyncing.value = false;
-
       if (e.message === 'session expired') {
         modal.open(LoginModal);
       }
@@ -168,12 +157,9 @@ async function loadAccountArticle(account: MpAccount, loadMore = true) {
   });
 }
 
-// 同步所有公众号
 async function loadSelectedAccountArticle() {
-  if (!checkLogin()) return;
-
+  if (!(await checkLogin())) return;
   isCanceled.value = false;
-
   try {
     const rows = getSelectedRows();
     for (const account of rows) {
@@ -293,8 +279,7 @@ const columnDefs = ref<ColDef[]>([
     headerName: '是否同步完成',
     field: 'completed',
     cellDataType: 'boolean',
-    filter: 'agSetColumnFilter',
-    filterParams: createBooleanColumnFilterParams('已同步完成', '未同步完成'),
+    ...createBooleanColumnFilterDef(hasAgGridEnterprise, '已同步完成', '未同步完成'),
     cellClass: 'flex justify-center items-center',
     headerClass: 'justify-center',
     minWidth: 200,
@@ -308,17 +293,18 @@ const columnDefs = ref<ColDef[]>([
     cellRenderer: GridAccountActions,
     cellRendererParams: {
       onSync: (params: ICellRendererParams) => {
-        if (!checkLogin()) return;
-
-        isCanceled.value = false;
-        loadAccountArticle(params.data)
-          .then(() => {
-            const rangeHint = isSyncAll() ? '' : `（同步范围：${getSyncRangeLabel()}）`;
-            toast.success('同步完成', `公众号【${params.data.nickname}】的文章已同步完毕${rangeHint}`);
-          })
-          .catch(e => {
-            toast.error('同步失败', e.message);
-          });
+        (async () => {
+          if (!(await checkLogin())) return;
+          isCanceled.value = false;
+          loadAccountArticle(params.data)
+            .then(() => {
+              const rangeHint = isSyncAll() ? '' : `（同步范围：${getSyncRangeLabel()}）`;
+              toast.success('同步完成', `公众号【${params.data.nickname}】的文章已同步完毕${rangeHint}`);
+            })
+            .catch(e => {
+              toast.error('同步失败', e.message);
+            });
+        })();
       },
       onStop: (params: ICellRendererParams) => {
         isCanceled.value = true;
@@ -326,13 +312,12 @@ const columnDefs = ref<ColDef[]>([
           window.clearTimeout(syncTimer.value);
           syncTimer.value = null;
         }
-
         syncingRowId.value = null;
         isSyncing.value = false;
       },
-      isDeleting: isDeleting,
-      isSyncing: isSyncing,
-      syncingRowId: syncingRowId,
+      isDeleting,
+      isSyncing,
+      syncingRowId,
     },
     cellClass: 'flex justify-center items-center',
     maxWidth: 100,
@@ -340,7 +325,6 @@ const columnDefs = ref<ColDef[]>([
   },
 ]);
 
-// 注意，`defu`函数最左边的参数优先级最高
 const gridOptions: GridOptions = defu(
   {
     getRowId: (params: GetRowIdParams) => String(params.data.fakeid),
@@ -351,29 +335,22 @@ const gridOptions: GridOptions = defu(
 const gridApi = shallowRef<GridApi | null>(null);
 function onGridReady(params: GridReadyEvent) {
   gridApi.value = params.api;
-
   restoreColumnState();
   refresh();
 }
 
 function onColumnStateChange() {
-  if (gridApi.value) {
-    saveColumnState();
-  }
+  if (gridApi.value) saveColumnState();
 }
 function saveColumnState() {
   const state = gridApi.value?.getColumnState();
   localStorage.setItem('agGridColumnState-account', JSON.stringify(state));
 }
-
 function restoreColumnState() {
   const stateStr = localStorage.getItem('agGridColumnState-account');
   if (stateStr) {
     const state = JSON.parse(stateStr);
-    gridApi.value?.applyColumnState({
-      state,
-      applyOrder: true,
-    });
+    gridApi.value?.applyColumnState({ state, applyOrder: true });
   }
 }
 
@@ -390,7 +367,6 @@ async function updateRow(fakeid: string) {
   }
 }
 
-// 当前是否有选中的行
 const hasSelectedRows = ref(false);
 function onSelectionChanged(evt: SelectionChangedEvent) {
   hasSelectedRows.value = (evt.selectedNodes?.map(node => node.data) || []).length > 0;
@@ -398,14 +374,11 @@ function onSelectionChanged(evt: SelectionChangedEvent) {
 function getSelectedRows() {
   const rows: MpAccount[] = [];
   gridApi.value?.forEachNodeAfterFilterAndSort(node => {
-    if (node.isSelected()) {
-      rows.push(node.data);
-    }
+    if (node.isSelected()) rows.push(node.data);
   });
   return rows;
 }
 
-// 删除所选的公众号数据
 function deleteSelectedAccounts() {
   const rows = getSelectedRows();
   const ids = rows.map(info => info.fakeid);
@@ -416,8 +389,7 @@ function deleteSelectedAccounts() {
       try {
         isDeleting.value = true;
         await deleteAccountData(ids);
-        // 通知 Credentials 面板这些公众号已被移除
-        ids.forEach(fakeid => accountEventBus.emit('account-removed', { fakeid: fakeid }));
+        ids.forEach(fakeid => accountEventBus.emit('account-removed', { fakeid }));
       } finally {
         isDeleting.value = false;
         await refresh();
@@ -426,7 +398,6 @@ function deleteSelectedAccounts() {
   });
 }
 
-// 导入公众号
 const fileRef = ref<HTMLInputElement | null>(null);
 const importBtnLoading = ref(false);
 function importAccount() {
@@ -436,24 +407,18 @@ async function handleFileChange(evt: Event) {
   const files = (evt.target as HTMLInputElement).files;
   if (files && files.length > 0) {
     const file = files[0];
-
     try {
       importBtnLoading.value = true;
-
-      // 解析 JSON
       const jsonData = JSON.parse(await file.text());
       if (jsonData.usefor !== 'wechat-article-exporter') {
-        // 文件格式不正确
         toast.error('导入公众号失败', '导入文件格式不正确，请选择该网站导出的文件进行导入。');
         return;
       }
       const infos = jsonData.accounts;
       if (!infos || infos.length <= 0) {
-        // 文件格式不正确
         toast.error('导入公众号失败', '导入文件格式不正确，请选择该网站导出的文件进行导入。');
         return;
       }
-
       await importMpAccounts(infos);
       await refresh();
     } catch (error) {
@@ -465,7 +430,6 @@ async function handleFileChange(evt: Event) {
   }
 }
 
-// 导出公众号
 const exportBtnLoading = ref(false);
 function exportAccount() {
   exportBtnLoading.value = true;
@@ -488,68 +452,78 @@ const { getActualDateRange } = useSyncDeadline();
 
 <template>
   <div class="h-full">
-    <Teleport defer to="#title">
-      <h1 class="text-[28px] leading-[34px] text-slate-12 dark:text-slate-50 font-bold">公众号管理</h1>
-    </Teleport>
+    <BasePageHeader title="公众号管理" />
 
-    <div class="flex flex-col h-full divide-y divide-gray-200">
-      <!-- 顶部操作区 -->
-      <header class="flex items-stretch gap-3 px-3 py-3">
-        <UButton icon="i-lucide:user-plus" color="blue" :disabled="isDeleting || addBtnLoading" @click="addAccount">
+    <div class="flex h-full flex-col">
+      <!-- Toolbar -->
+      <header class="flex flex-wrap items-center gap-2 border-b border-slate-200/80 dark:border-slate-800/80 px-4 py-3">
+        <UButton icon="i-lucide:user-plus" color="blue" variant="outline" size="sm" :disabled="isDeleting || addBtnLoading" @click="addAccount">
           {{ addBtnLoading ? '添加中...' : '添加' }}
         </UButton>
-        <UButton icon="i-lucide:arrow-down-to-line" color="blue" :loading="importBtnLoading" @click="importAccount">
+        <UButton icon="i-lucide:download" color="blue" variant="outline" size="sm" :loading="importBtnLoading" @click="importAccount">
           批量导入
           <input ref="fileRef" type="file" accept=".json" class="hidden" @change="handleFileChange" />
         </UButton>
         <UButton
-          icon="i-lucide:arrow-up-from-line"
+          icon="i-lucide:upload"
           color="blue"
+          variant="outline"
+          size="sm"
           :loading="exportBtnLoading"
           :disabled="!hasSelectedRows"
           @click="exportAccount"
         >
           批量导出
         </UButton>
+        <div class="divider h-5 mx-1" />
         <UButton
           color="rose"
-          icon="i-lucide:user-minus"
-          class="disabled:opacity-35"
+          variant="outline"
+          size="sm"
+          icon="i-lucide:trash-2"
+          class="disabled:opacity-50"
           :loading="isDeleting"
           :disabled="!hasSelectedRows"
           @click="deleteSelectedAccounts"
-          >删除</UButton
         >
+          删除
+        </UButton>
         <UButton
-          color="black"
-          icon="i-heroicons:arrow-path-rounded-square-20-solid"
-          class="disabled:opacity-35"
+          color="gray"
+          variant="outline"
+          size="sm"
+          icon="i-lucide:refresh-cw"
+          class="disabled:opacity-50"
           :loading="isSyncing"
           :disabled="isDeleting || !hasSelectedRows"
           @click="loadSelectedAccountArticle"
-          >同步</UButton
         >
+          同步
+        </UButton>
         <div class="hidden xl:flex flex-1 justify-end">
-          <span class="self-end text-sm text-blue-500 font-medium">同步范围: {{ getActualDateRange() }}</span>
+          <span class="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 dark:bg-blue-500/10 dark:text-blue-300">
+            同步范围: {{ getActualDateRange() }}
+          </span>
         </div>
       </header>
 
-      <!-- 数据表格 -->
-      <ag-grid-vue
-        style="width: 100%; height: 100%"
-        :rowData="globalRowData"
-        :columnDefs="columnDefs"
-        :gridOptions="gridOptions"
-        @grid-ready="onGridReady"
-        @selection-changed="onSelectionChanged"
-        @column-moved="onColumnStateChange"
-        @column-visible="onColumnStateChange"
-        @column-pinned="onColumnStateChange"
-        @column-resized="onColumnStateChange"
-      ></ag-grid-vue>
+      <!-- Table -->
+      <div class="flex-1 overflow-hidden">
+        <ag-grid-vue
+          class="h-full w-full"
+          :rowData="globalRowData"
+          :columnDefs="columnDefs"
+          :gridOptions="gridOptions"
+          @grid-ready="onGridReady"
+          @selection-changed="onSelectionChanged"
+          @column-moved="onColumnStateChange"
+          @column-visible="onColumnStateChange"
+          @column-pinned="onColumnStateChange"
+          @column-resized="onColumnStateChange"
+        ></ag-grid-vue>
+      </div>
     </div>
 
-    <!-- 添加公众号弹框 -->
     <GlobalSearchAccountDialog ref="searchAccountDialogRef" @select:account="onSelectAccount" />
   </div>
 </template>

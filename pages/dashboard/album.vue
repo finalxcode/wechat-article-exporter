@@ -1,10 +1,8 @@
 <template>
   <div class="h-full">
-    <Teleport defer to="#title">
-      <h1 class="text-[28px] leading-[34px] text-slate-12 dark:text-slate-50 font-bold">合集下载</h1>
-    </Teleport>
+    <BasePageHeader title="合集下载" />
 
-    <div class="flex flex-col h-full divide-y divide-gray-200">
+    <div class="flex flex-col h-full divide-y divide-slate-200/80 dark:divide-slate-800/80">
       <!-- 顶部筛选与操作区 -->
       <header class="flex flex-col items-start xl:flex-row xl:items-center gap-2 xl:justify-between px-3 py-2">
         <div class="flex gap-2">
@@ -20,17 +18,20 @@
               placeholder="选择合集"
             />
             <div>
-              <Loader v-if="switchSortLoading" :size="24" class="animate-spin text-slate-500" />
-              <div v-else class="flex space-x-2 w-fit" @click="toggleReverse">
-                <ArrowUpNarrowWide v-if="isReverse" />
-                <ArrowDownNarrowWide v-else />
+              <Loader v-if="switchSortLoading" :size="24" class="animate-spin text-blue-500" />
+              <div
+                v-else
+                class="flex cursor-pointer items-center space-x-1.5 rounded-md px-2 py-1 text-sm text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                @click="toggleReverse"
+              >
+                <ArrowUpNarrowWide v-if="isReverse" class="size-4" />
+                <ArrowDownNarrowWide v-else class="size-4" />
                 <span>{{ isReverse ? '正序' : '倒序' }}</span>
               </div>
             </div>
             <UButton
-              color="black"
+              color="primary"
               variant="solid"
-              class="disabled:bg-slate-4 disabled:text-slate-12"
               :loading="fetchAllArticlesBtnLoading"
               :disabled="!selectedAccount || !selectedAlbum || albumArticles.length === 0 || noMoreData"
               @click="fetchAllArticles"
@@ -48,10 +49,9 @@
             >跳转到原始链接</UButton
           >
           <UButton
-            color="black"
+            color="primary"
             variant="solid"
             size="md"
-            class="disabled:bg-slate-4 disabled:text-slate-12"
             :disabled="!selectedAccount || !selectedAlbum || albumArticles.length === 0 || batchDownloadLoading"
             @click="doBatchDownload"
           >
@@ -69,50 +69,50 @@
       </header>
 
       <!-- 合集文章列表 -->
-      <main class="flex-1 overflow-y-scroll bg-[#ededed]" v-if="selectedAccount && selectedAlbum">
+      <main class="flex-1 overflow-y-scroll bg-slate-100 dark:bg-slate-950" v-if="selectedAccount && selectedAlbum">
         <div v-if="albumLoading" class="flex justify-center items-center mt-5">
-          <Loader :size="28" class="animate-spin text-slate-500" />
+          <BaseSpinner :size="28" />
         </div>
-        <div v-else-if="albumBaseInfo" class="relative max-w-2xl mx-auto bg-white">
+        <div v-else-if="albumBaseInfo" class="surface relative max-w-2xl mx-auto mt-4 overflow-hidden">
           <!-- banner -->
-          <div class="px-5 py-7 banner">
-            <h2 class="text-2xl text-white font-bold"># {{ albumBaseInfo.title }}</h2>
+          <div class="banner px-5 py-7">
+            <h2 class="text-2xl text-white font-bold tracking-tight"># {{ albumBaseInfo.title }}</h2>
           </div>
-          <div class="sticky top-0 px-5 py-3 bg-white border-b">
+          <div class="sticky top-0 z-10 border-b border-slate-100 bg-white/90 px-5 py-3 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90">
             <p class="flex items-center space-x-2 mb-2">
-              <img class="size-5" :src="albumBaseInfo.brand_icon" alt="" />
-              <span>{{ albumBaseInfo.nickname }}</span>
+              <img class="size-5 rounded" :src="albumBaseInfo.brand_icon" alt="" />
+              <span class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ albumBaseInfo.nickname }}</span>
             </p>
-            <p class="text-sm text-slate-10">
+            <p class="text-sm text-slate-500 dark:text-slate-400">
               <span>{{ albumBaseInfo.article_count }}篇内容</span>
               <span v-if="albumBaseInfo.description"> · {{ albumBaseInfo.description }}</span>
             </p>
           </div>
-          <div class="bg-white px-4 pb-6">
+          <div class="bg-white px-4 pb-6 dark:bg-slate-900">
             <!-- 文章列表 -->
-            <ul class="divide-y">
+            <ul class="divide-y divide-slate-100 dark:divide-slate-800">
               <li
-                class="flex justify-between items-center py-5 px-1"
+                class="flex justify-between items-center py-5 px-1 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40"
                 v-for="article in albumArticles"
                 :key="article.key"
               >
                 <div class="flex-1">
-                  <h3 class="text-lg mb-2">
-                    <span v-if="article.pos_num">{{ article.pos_num }}. </span>
+                  <h3 class="text-base font-medium mb-2 text-slate-900 dark:text-slate-100">
+                    <span v-if="article.pos_num" class="text-slate-400">{{ article.pos_num }}. </span>
                     <span>{{ article.title }}</span>
                   </h3>
-                  <time class="text-sm text-slate-10">{{ formatAlbumTime(+article.create_time) }}</time>
+                  <time class="text-sm text-slate-500 dark:text-slate-400">{{ formatAlbumTime(+article.create_time) }}</time>
                 </div>
-                <img class="size-16 ml-4 flex-shrink-0" :src="article.cover_img_1_1" alt="" />
+                <img class="size-16 ml-4 flex-shrink-0 rounded-lg object-cover ring-1 ring-slate-200/50 dark:ring-slate-700/50" :src="article.cover_img_1_1" alt="" />
               </li>
             </ul>
 
             <!-- 底部加载条 -->
             <div v-element-visibility="onElementVisibility"></div>
             <p v-if="articleLoading" class="flex justify-center items-center mt-2 py-2">
-              <Loader :size="28" class="animate-spin text-slate-500" />
+              <BaseSpinner :size="28" />
             </p>
-            <p v-else-if="noMoreData" class="text-center mt-2 py-2 text-slate-400">已全部加载完毕</p>
+            <p v-else-if="noMoreData" class="text-center mt-2 py-2 text-sm text-slate-400 dark:text-slate-500">已全部加载完毕</p>
           </div>
         </div>
       </main>

@@ -100,7 +100,7 @@ function submit() {
         :ui="{
           body: { base: 'overflow-y-scroll h-[calc(100vh-72px)]' },
           ring: '',
-          divide: 'divide-y divide-gray-100 dark:divide-gray-800',
+          divide: 'divide-y divide-slate-100 dark:divide-slate-800',
         }"
       >
         <template #header>
@@ -139,7 +139,7 @@ function submit() {
                     />
                     <span>{{ api.name }}</span>
                   </p>
-                  <p class="text-gray-400 font-mono">{{ api.description }}</p>
+                  <p class="text-slate-400 font-mono">{{ api.description }}</p>
                 </div>
               </template>
             </USelectMenu>
@@ -149,7 +149,7 @@ function submit() {
             <div>
               <p class="font-semibold mb-2">请求URL:</p>
               <p class="font-mono border p-2 rounded-md">
-                <span class="text-gray-400">{{ host }}</span>
+                <span class="text-slate-400">{{ host }}</span>
                 <span class="font-semibold">{{ selectedApi.url }}</span>
               </p>
             </div>
@@ -173,7 +173,7 @@ function submit() {
                     :placeholder="p.label + (p.remark ? '，' + p.remark : '')"
                   />
                 </UFormGroup>
-                <UButton type="submit" color="black" class="px-5" :loading="btnLoading">提交</UButton>
+                <UButton type="submit" color="primary" class="px-5" :loading="btnLoading">提交</UButton>
               </UForm>
             </div>
           </div>

@@ -2,7 +2,7 @@
   <form @submit.prevent="search">
     <UInput
       icon="i-heroicons-magnifying-glass-20-solid"
-      color="white"
+      color="gray"
       required
       v-model="query"
       size="md"

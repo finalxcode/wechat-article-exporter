@@ -2,11 +2,11 @@
   <USlideover v-model="open" :ui="{ width: 'max-w-[500px]' }">
     <UCard
       class="flex flex-col flex-1"
-      :ui="{ body: { base: 'flex-1' }, ring: '', divide: 'divide-y divide-gray-100 dark:divide-gray-800' }"
+      :ui="{ body: { base: 'flex-1' }, ring: '', divide: 'divide-y divide-slate-100 dark:divide-slate-800' }"
     >
       <template #header>
         <div class="flex justify-between items-center">
-          <h2 class="font-bold text-2xl">抓取 Credentials</h2>
+          <h2 class="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">抓取 Credentials</h2>
         </div>
       </template>
 
@@ -41,7 +41,7 @@
                 >
                   开始监控
                 </UButton>
-                <UButton v-else icon="i-line-md:loading-twotone-loop" color="green" @click="stopListenService"
+                <UButton v-else icon="i-line-md:loading-twotone-loop" color="emerald" @click="stopListenService"
                   >监控中，结束监控</UButton
                 >
               </div>
@@ -87,29 +87,31 @@
                 <UButton v-if="!monitoring" :disabled="!authorized || wsMonitoring" color="blue" @click="start"
                   >开始监控</UButton
                 >
-                <UButton v-else icon="i-line-md:loading-twotone-loop" color="green" @click="stop"
+                <UButton v-else icon="i-line-md:loading-twotone-loop" color="emerald" @click="stop"
                   >监控中，结束监控</UButton
                 >
               </div>
             </div>
           </template>
         </UTabs>
-        <ul class="flex flex-col mt-3 p-1 gap-4 overflow-y-scroll h-[calc(100vh-20rem)] no-scrollbar">
+        <ul class="flex flex-col mt-3 p-1 gap-3 overflow-y-scroll h-[calc(100vh-20rem)] no-scrollbar">
           <li
             v-for="credential in credentials"
             :key="credential.biz"
-            class="relative flex items-center border rounded-md hover:ring ring-blue-500 hover:shadow-md transition-all duration-300 p-3 space-x-5"
+            class="relative flex items-center rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-all duration-150 hover:shadow-md hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/60 dark:hover:border-slate-600"
           >
-            <div class="size-20 border rounded-full">
-              <img :src="credential.avatar" alt="" />
+            <div class="size-16 shrink-0 overflow-hidden rounded-full ring-1 ring-slate-200 dark:ring-slate-700">
+              <img :src="credential.avatar" alt="" class="size-full object-cover" />
             </div>
-            <div class="flex-1">
-              <p>公众号名称：{{ credential.nickname || '--' }}</p>
-              <p>fakeid: {{ credential.biz }}</p>
-              <p>获取时间: {{ credential.time }}</p>
-              <div class="flex items-center justify-between mt-4">
-                <span v-if="credential.valid" class="font-sans font-bold text-green-500">有效</span>
-                <span v-else class="font-sans font-bold text-rose-500">已过期</span>
+            <div class="flex-1 min-w-0">
+              <p class="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                {{ credential.nickname || '--' }}
+              </p>
+              <p class="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">{{ credential.biz }}</p>
+              <p class="text-xs text-slate-400 dark:text-slate-500 mt-0.5">获取时间: {{ credential.time }}</p>
+              <div class="flex items-center gap-2 mt-2.5">
+                <BaseTag v-if="credential.valid" color="success" :variant="'subtle'">有效</BaseTag>
+                <BaseTag v-else color="danger" :variant="'subtle'">已过期</BaseTag>
                 <UButton
                   size="xs"
                   :color="credential.added ? 'green' : 'blue'"
@@ -253,6 +255,7 @@ interface Credential {
 let timer: number;
 let manulStopped = false;
 let listenRetryTimer: number | null = null;
+let wsRetryEnabled = false;
 const monitoring = ref(JSON.parse(localStorage.getItem('auto-detect-credentials:monitoring') as string) || false);
 
 function start() {
@@ -281,7 +284,7 @@ function scheduleListenRetry() {
   }
 
   // 如果是手动停止的，则不重试
-  if (manulStopped) return;
+  if (manulStopped || !wsRetryEnabled) return;
 
   listenRetryTimer = window.setTimeout(() => {
     startListenService();
@@ -301,11 +304,14 @@ onMounted(() => {
     start();
   }
   refreshCredentialAddedState();
-  startListenService();
 });
 
 onUnmounted(() => {
   clearRetryTimer();
+  if (_ws) {
+    _ws.close();
+    _ws = null;
+  }
 });
 
 // 下载 credential.py 插件
@@ -437,9 +443,13 @@ async function startListenService(isManual = false) {
   if (!url) {
     return;
   }
+  if (_ws && [_ws.CONNECTING, _ws.OPEN].includes(_ws.readyState)) {
+    return;
+  }
   if (isManual) {
     // 手动启动时，取消手动停止标记
     manulStopped = false;
+    wsRetryEnabled = true;
   }
   const ws = new WebSocket(url);
   ws.addEventListener('open', () => {
@@ -499,16 +509,18 @@ async function startListenService(isManual = false) {
     _ws = null;
     scheduleListenRetry();
   });
-  ws.addEventListener('error', evt => {
-    scheduleListenRetry();
+  ws.addEventListener('error', () => {
+    wsMonitoring.value = false;
   });
 }
 
 // 停止监听服务
 async function stopListenService() {
   manulStopped = true;
+  wsRetryEnabled = false;
   if (_ws) {
     _ws.close();
+    _ws = null;
   }
   clearRetryTimer();
 }
@@ -517,7 +529,7 @@ async function addAccount(credential: ParsedCredential) {
   if (credential.added || addingBiz.value === credential.biz) {
     return;
   }
-  if (!checkLogin()) return;
+  if (!(await checkLogin())) return;
 
   addingBiz.value = credential.biz;
   const nickname = credential.nickname || credential.biz;

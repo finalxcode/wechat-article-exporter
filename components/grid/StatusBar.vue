@@ -29,6 +29,6 @@ onUnmounted(() => {
 
 <template>
   <div class="flex items-center h-[40px] gap-3 font-mono font-semibold" v-if="displayedRowCount > 0">
-    <span class="text-green-500">已选 {{ selectedRowCount }}/{{ displayedRowCount }}</span>
+    <span class="text-emerald-600 dark:text-emerald-400">已选 {{ selectedRowCount }}/{{ displayedRowCount }}</span>
   </div>
 </template>

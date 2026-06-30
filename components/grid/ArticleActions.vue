@@ -20,7 +20,14 @@ function preview() {
 <template>
   <div class="flex items-center justify-center">
     <UTooltip text="访问原文" :popper="{ placement: 'top' }">
-      <UButton icon="i-lucide:external-link" color="blue" square variant="ghost" @click="gotoLink" />
+      <UButton
+        icon="i-lucide:external-link"
+        color="blue"
+        square
+        variant="ghost"
+        class="text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400"
+        @click="gotoLink"
+      />
     </UTooltip>
     <UTooltip text="预览" :popper="{ placement: 'top' }">
       <UButton

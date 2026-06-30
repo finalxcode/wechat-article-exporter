@@ -46,7 +46,7 @@ const host = window.location.protocol + '//' + window.location.host;
     <div>
       <p class="font-semibold mb-2">请求URL:</p>
       <p class="font-mono border p-2 rounded-md">
-        <span class="text-gray-400">{{ host }}</span>
+        <span class="text-slate-400">{{ host }}</span>
         <span class="font-semibold">{{ url }}</span>
       </p>
     </div>
