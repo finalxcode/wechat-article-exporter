@@ -283,17 +283,22 @@ async function download<T extends DownloadResource>(resource: T, downloadFn: Dow
 export async function downloads<T extends DownloadResource>(
   resources: T[],
   downloadFn: DownloadFn<T>,
-  useProxy = true
+  useProxy = true,
+  proxyUrls?: string[]
 ) {
   // 检查是否设置了私有代理地址
   const privateProxy: string[] = [];
-  try {
-    const proxy = JSON.parse(window.localStorage.getItem('wechat-proxy')!);
-    if (Array.isArray(proxy) && proxy.length > 0) {
-      privateProxy.push(...proxy);
+  if (proxyUrls && proxyUrls.length > 0) {
+    privateProxy.push(...proxyUrls);
+  } else {
+    try {
+      const proxy = JSON.parse(window.localStorage.getItem('wechat-proxy')!);
+      if (Array.isArray(proxy) && proxy.length > 0) {
+        privateProxy.push(...proxy);
+      }
+    } catch (e) {
+      console.log(e);
     }
-  } catch (e) {
-    console.log(e);
   }
 
   // 初始化 pool

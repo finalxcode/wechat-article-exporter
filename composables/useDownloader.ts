@@ -33,6 +33,10 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
 
   let downloader: Downloader | null = null;
 
+  function terminalDownloadCount(status: DownloaderStatus): number {
+    return status.completed.length + status.failed.length + status.deleted.length;
+  }
+
   // 抓取文章内容(html)
   async function downloadArticleHTML(urls: string[]): Promise<DownloaderStatus | undefined> {
     if (urls.length === 0) {
@@ -50,7 +54,7 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
         console.debug(
           `进度: (进行中:${status.pending.length} / 已完成:${status.completed.length} / 已失败:${status.failed.length} / 已删除:${status.deleted.length})`
         );
-        completed_count.value = status.completed.length;
+        completed_count.value = terminalDownloadCount(status);
         if (success && typeof options.onContent === 'function') {
           options.onContent(url);
         }
@@ -112,7 +116,7 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
         console.debug(
           `进度: (进行中:${status.pending.length} / 已完成:${status.completed.length} / 已失败:${status.failed.length} / 已删除:${status.deleted.length})`
         );
-        completed_count.value = status.completed.length;
+        completed_count.value = terminalDownloadCount(status);
       });
       downloader.on('download:metadata', (url: string, metadata: Metadata) => {
         if (typeof options.onMetadata === 'function') {
@@ -171,7 +175,7 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
         console.debug(
           `进度: (进行中:${status.pending.length} / 已完成:${status.completed.length} / 已失败:${status.failed.length} / 已删除:${status.deleted.length})`
         );
-        completed_count.value = status.completed.length;
+        completed_count.value = terminalDownloadCount(status);
         if (success && typeof options.onComment === 'function') {
           options.onComment(url);
         }
@@ -218,7 +222,7 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
         console.debug(
           `进度: (进行中:${status.pending.length} / 已完成:${status.completed.length} / 已失败:${status.failed.length})`
         );
-        completed_count.value = status.completed.length;
+        completed_count.value = terminalDownloadCount(status);
       });
       downloader.on('download:begin', () => {
         console.debug('开始修复 fakeid ...');

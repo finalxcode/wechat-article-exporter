@@ -16,19 +16,23 @@ import dayjs from 'dayjs';
 import { defu } from 'defu';
 import { onMounted } from 'vue';
 import { formatTimeStamp } from '#shared/utils/helpers';
+import { parseCgiDataNew, validateHTMLContent } from '#shared/utils/html';
 import GridArticleActions from '~/components/grid/ArticleActions.vue';
 import GridLoading from '~/components/grid/Loading.vue';
 import GridNoRows from '~/components/grid/NoRows.vue';
 import PreviewArticle from '~/components/preview/Article.vue';
 import toastFactory from '~/composables/toast';
+import { PUBLIC_PROXY_LIST } from '~/config/public-proxy';
 import { websiteName } from '~/config';
 import { createSharedGridOptions } from '~/config/shared-grid-options';
 import { articleDeleted, SINGLE_ARTICLE_FAKEID, updateArticleFakeid, updateArticleStatus } from '~/store/v2/article';
 import { db } from '~/store/v2/db';
-import { getHtmlCache } from '~/store/v2/html';
+import { getHtmlCache, updateHtmlCache } from '~/store/v2/html';
 import type { Metadata } from '~/store/v2/metadata';
+import type { ParsedCredential } from '~/types/credential';
 import type { Preferences } from '~/types/preferences';
 import type { AppMsgExWithFakeID } from '~/types/types';
+import { downloadArticleHTMLWithProxyPool } from '~/utils/download/article-html-fallback';
 import type { ArticleMetadata } from '~/utils/download/types';
 import { createBooleanColumnFilterDef, createDateColumnFilterParams, createSetColumnFilterDef } from '~/utils/grid';
 
@@ -61,6 +65,7 @@ interface SingleArticleRow extends Partial<ArticleMetadata> {
 }
 
 const preferences = usePreferences();
+const credentials = useLocalStorage<ParsedCredential[]>('auto-detect-credentials:credentials', []);
 
 const toast = toastFactory();
 const inputUrl = ref('');
@@ -272,6 +277,32 @@ function parseUrlParams(url: string) {
   return { fakeid, mid: Number(mid), idx: Number(idx) || 1 };
 }
 
+function parseNumeric(value: unknown, fallback: number): number {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === 'string' && /^\d+$/.test(value)) {
+    return Number(value);
+  }
+  return fallback;
+}
+
+function parseCgiTime(value: unknown, fallback: number): number {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === 'string') {
+    if (/^\d+$/.test(value)) {
+      return Number(value);
+    }
+    const parsed = dayjs(value);
+    if (parsed.isValid()) {
+      return parsed.unix();
+    }
+  }
+  return fallback;
+}
+
 function createRow(url: string): SingleArticleRow {
   const { fakeid, mid, idx } = parseUrlParams(url);
   const timestamp = dayjs().unix();
@@ -339,6 +370,7 @@ function buildVirtualArticle(row: SingleArticleRow): AppMsgExWithFakeID {
     has_red_packet_cover: 0,
     is_deleted: false,
     is_pay_subscribe: 0,
+    wecoin_count: 0,
     item_show_type: 0,
     itemidx: row.itemidx,
     link: row.link,
@@ -356,6 +388,105 @@ function buildVirtualArticle(row: SingleArticleRow): AppMsgExWithFakeID {
 
 function upsertArticleStub(row: SingleArticleRow) {
   return db.article.put(buildVirtualArticle(row), `${row.fakeid}:${row.aid}`);
+}
+
+async function deleteArticleStub(row: SingleArticleRow) {
+  await db.article.delete(`${row.fakeid}:${row.aid}`);
+}
+
+function updateRowFromCgiData(row: SingleArticleRow, cgiData: any) {
+  const now = dayjs().unix();
+  const fakeid = cgiData?.bizuin || cgiData?.biz || row.fakeid;
+  const appmsgid = parseNumeric(cgiData?.mid || cgiData?.appmsgid, row.appmsgid);
+  const itemidx = parseNumeric(cgiData?.idx || cgiData?.itemidx, row.itemidx || 1);
+  const createTime = parseCgiTime(cgiData?.ori_create_time || cgiData?.create_time || cgiData?.ct, row.create_time || now);
+  const updateTime = parseCgiTime(
+    cgiData?.update_time || cgiData?.ori_create_time || cgiData?.create_time || cgiData?.ct,
+    row.update_time || createTime
+  );
+  const cover =
+    cgiData?.cdn_url ||
+    cgiData?.pic_cdn_url_235_1 ||
+    cgiData?.pic_cdn_url_16_9 ||
+    cgiData?.cover_img ||
+    cgiData?.cover ||
+    row.cover ||
+    '';
+
+  row.fakeid = fakeid;
+  row.appmsgid = appmsgid;
+  row.itemidx = itemidx;
+  row.aid = `${appmsgid}_${itemidx}`;
+  row.title = cgiData?.title || row.title;
+  row.author_name = cgiData?.author || cgiData?.author_name || row.author_name || '';
+  row.accountName = cgiData?.nick_name || row.accountName || null;
+  row.digest = cgiData?.desc || cgiData?.digest || row.digest || '';
+  row.cover = cover;
+  row.create_time = createTime;
+  row.update_time = updateTime;
+  row.contentDownload = true;
+  row._status = '正常';
+  row.is_deleted = false;
+}
+
+async function hydrateSingleArticleContent(row: SingleArticleRow): Promise<boolean> {
+  const privateProxyList = (preferences.value as unknown as Preferences).privateProxyList;
+  const parsedUrl = new URL(row.link);
+  const urlFakeid = parsedUrl.searchParams.get('__biz');
+  const targetCredential = credentials.value.find(item => item.valid && item.biz === (urlFakeid || row.fakeid));
+  const headers: Record<string, string> = {};
+  if (targetCredential) {
+    headers.cookie = `pass_ticket=${targetCredential.pass_ticket};wap_sid2=${targetCredential.wap_sid2}`;
+  }
+  const result = await downloadArticleHTMLWithProxyPool(row.link, row.title, true, {
+    proxies: privateProxyList.length > 0 ? privateProxyList : PUBLIC_PROXY_LIST,
+    headers,
+    authorization: (preferences.value as unknown as Preferences).privateProxyAuthorization || '',
+  });
+  if (result.status === 'Deleted') {
+    row.is_deleted = true;
+    row._status = '已删除';
+    updateRow(row);
+    await updateArticleStatus(row.link, '已删除');
+    await articleDeleted(row.link);
+    return false;
+  }
+  if (!result.html) {
+    return false;
+  }
+
+  const [status, commentID] = validateHTMLContent(result.html);
+  if (status !== 'Success') {
+    row._status = commentID || '文章内容下载失败';
+    updateRow(row);
+    await updateArticleStatus(row.link, row._status);
+    return false;
+  }
+
+  const cgiData = await parseCgiDataNew(result.html);
+  if (!cgiData?.bizuin) {
+    row._status = '无法解析文章 fakeid';
+    updateRow(row);
+    await updateArticleStatus(row.link, row._status);
+    return false;
+  }
+
+  await deleteArticleStub(row);
+  updateRowFromCgiData(row, cgiData);
+  const blob = new Blob([result.html], { type: 'text/html' });
+  await updateHtmlCache({
+    fakeid: row.fakeid,
+    url: row.link,
+    title: row.title,
+    file: blob,
+    commentID,
+  });
+  await upsertArticleStub(row);
+  await updateArticleFakeid(row.link, row.fakeid);
+  await updateArticleStatus(row.link, '正常');
+  await articleDeleted(row.link, false);
+  updateRow(row);
+  return true;
 }
 
 function getSelectedRows(): SingleArticleRow[] {
@@ -471,6 +602,77 @@ const {
   },
 });
 
+interface RowDownloadSummary {
+  completed: SingleArticleRow[];
+  failed: SingleArticleRow[];
+  deleted: SingleArticleRow[];
+}
+
+async function downloadSingleArticleRows(targetRows: SingleArticleRow[], options: { silent?: boolean } = {}) {
+  const { silent = false } = options;
+  const summary: RowDownloadSummary = {
+    completed: [],
+    failed: [],
+    deleted: [],
+  };
+
+  if (targetRows.length === 0) {
+    if (!silent) {
+      toast.info('提示', '请先选择至少一篇文章');
+    }
+    return summary;
+  }
+
+  downloadBtnLoading.value = true;
+  downloadCompletedCount.value = 0;
+  downloadTotalCount.value = targetRows.length;
+  const startedAt = Date.now();
+
+  try {
+    await Promise.all(
+      targetRows.map(async row => {
+        updateRow(row);
+        await upsertArticleStub(row);
+      })
+    );
+
+    for (const row of targetRows) {
+      try {
+        const hydrated = await hydrateSingleArticleContent(row);
+        if (hydrated) {
+          summary.completed.push(row);
+        } else if (row.is_deleted) {
+          summary.deleted.push(row);
+        } else {
+          summary.failed.push(row);
+        }
+      } catch (error) {
+        console.warn(`单篇文章(${row.link})直连抓取失败:`, error);
+        row._status = '文章内容下载失败';
+        updateRow(row);
+        await updateArticleStatus(row.link, row._status);
+        summary.failed.push(row);
+      } finally {
+        downloadCompletedCount.value = summary.completed.length + summary.failed.length + summary.deleted.length;
+      }
+    }
+
+    if (!silent) {
+      const seconds = Math.round((Date.now() - startedAt) / 1000);
+      const failedCount = summary.failed.length + summary.deleted.length;
+      const notify = failedCount > 0 ? toast.error : toast.success;
+      notify(
+        failedCount > 0 ? '【文章内容】抓取未完成' : '【文章内容】抓取完成',
+        `本次抓取耗时 ${seconds}秒, 成功:${summary.completed.length}, 失败:${summary.failed.length}, 检测到已被删除:${summary.deleted.length}`
+      );
+    }
+  } finally {
+    downloadBtnLoading.value = false;
+  }
+
+  return summary;
+}
+
 async function ensureSelectedContentDownloaded(): Promise<boolean> {
   if (selectedArticleUrls.value.length === 0) {
     toast.warning('提示', '请先选择文章');
@@ -482,7 +684,17 @@ async function ensureSelectedContentDownloaded(): Promise<boolean> {
     return true;
   }
 
-  const missingFakeidRows = missingContentRows.filter(article => article.fakeid === SINGLE_ARTICLE_FAKEID);
+  const directDownloadSummary = await downloadSingleArticleRows(missingContentRows, { silent: true });
+  if (directDownloadSummary.failed.length === 0 && directDownloadSummary.deleted.length === 0) {
+    return true;
+  }
+  if (directDownloadSummary.failed.length === 0) {
+    toast.error('导出已停止', `有 ${directDownloadSummary.deleted.length} 篇文章已被删除，无法导出文章内容。`);
+    return false;
+  }
+
+  const stillMissingContentRows = directDownloadSummary.failed;
+  const missingFakeidRows = stillMissingContentRows.filter(article => article.fakeid === SINGLE_ARTICLE_FAKEID);
   if (missingFakeidRows.length > 0) {
     const fakeidStatus = await download(
       'fakeid',
@@ -510,17 +722,17 @@ async function ensureSelectedContentDownloaded(): Promise<boolean> {
     await Promise.all(missingFakeidRows.map(row => upsertArticleStub(row)));
   }
 
-  const missingContentUrls = missingContentRows.map(article => article.link);
+  const missingContentUrls = stillMissingContentRows.map(article => article.link);
   const status = await download('html', missingContentUrls);
   if (!status) {
     return false;
   }
 
-  const failedCount = status.failed.length + status.deleted.length;
+  const failedCount = status.failed.length + status.deleted.length + directDownloadSummary.deleted.length;
   if (failedCount > 0) {
     toast.error(
       '导出已停止',
-      `有 ${failedCount} 篇文章内容抓取失败，请先处理失败文章后再导出。成功:${status.completed.length}, 失败:${status.failed.length}, 已删除:${status.deleted.length}`
+      `有 ${failedCount} 篇文章内容抓取失败，请先处理失败文章后再导出。成功:${status.completed.length}, 失败:${status.failed.length}, 已删除:${status.deleted.length + directDownloadSummary.deleted.length}`
     );
     return false;
   }
@@ -538,23 +750,7 @@ async function exportContentFile(type: ContentExportType) {
 }
 
 async function downloadRows(targetRows: SingleArticleRow[], options: { silent?: boolean } = {}) {
-  const { silent = false } = options;
-  if (targetRows.length === 0) {
-    if (!silent) {
-      toast.info('提示', '请先选择至少一篇文章');
-    }
-    return;
-  }
-
-  await Promise.all(
-    targetRows.map(async row => {
-      updateRow(row);
-      await upsertArticleStub(row);
-    })
-  );
-
-  const urls = targetRows.map(row => row.link);
-  await download('html', urls);
+  await downloadSingleArticleRows(targetRows, options);
 }
 
 async function updateRowFromHtml(row: SingleArticleRow) {
@@ -684,7 +880,7 @@ async function removeRows() {
                   {
                     label: '文章内容',
                     icon: 'i-lucide:file-down',
-                    click: () => download('html', selectedArticleUrls),
+                    click: () => downloadRows(selectedArticles),
                   },
                 ],
                 [

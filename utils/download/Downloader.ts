@@ -2,6 +2,7 @@ import { useLocalStorage } from '@vueuse/core';
 import { throwException, timeout } from '#shared/utils/helpers';
 import { parseCgiDataNew, validateHTMLContent } from '#shared/utils/html';
 import usePreferences from '~/composables/usePreferences';
+import { PUBLIC_PROXY_LIST } from '~/config/public-proxy';
 import { getArticleByLink, getSingleArticleByLink } from '~/store/v2/article';
 import { updateCommentCache } from '~/store/v2/comment';
 import { updateCommentReplyCache } from '~/store/v2/comment_reply';
@@ -148,7 +149,17 @@ export class Downloader extends BaseDownloader {
 
   private async downloadHTMLWithFallback(url: string, title: string, fakeid: string): Promise<void> {
     try {
-      const result = await downloadArticleHTMLWithProxyPool(url, title, true);
+      const headers: Record<string, string> = {};
+      const targetCredential = credentials.value.find(item => item.biz === fakeid && item.valid);
+      if (targetCredential) {
+        headers.cookie = `pass_ticket=${targetCredential.pass_ticket};wap_sid2=${targetCredential.wap_sid2}`;
+      }
+      const privateProxyList = (preferences.value as Preferences).privateProxyList;
+      const result = await downloadArticleHTMLWithProxyPool(url, title, Boolean(targetCredential), {
+        proxies: privateProxyList.length > 0 ? privateProxyList : PUBLIC_PROXY_LIST,
+        headers,
+        authorization: (preferences.value as Preferences).privateProxyAuthorization || '',
+      });
       if (result.status === 'Deleted') {
         console.warn(`文章(url: ${url} )已被删除`);
         this.emit('download:deleted', url);
@@ -175,6 +186,7 @@ export class Downloader extends BaseDownloader {
       console.warn(`文章(url: ${url} )兜底下载失败:`, error);
     }
 
+    this.emit('download:exception', url, '文章内容下载失败，请检查代理或稍后重试');
     this.pending.delete(url);
     this.failed.add(url);
   }
@@ -195,6 +207,7 @@ export class Downloader extends BaseDownloader {
 
     const article = await getArticleByLink(url);
     if (!article) {
+      this.emit('download:exception', url, '文章记录不存在，无法抓取内容');
       this.pending.delete(url);
       this.failed.add(url);
       return;

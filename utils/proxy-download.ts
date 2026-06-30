@@ -8,18 +8,22 @@ export async function downloadAssetWithProxy<T extends Blob | string>(
   url: string,
   proxy: string | undefined,
   withCredential = false,
-  timeout = 30
+  timeout = 30,
+  requestHeaders: Record<string, string> = {},
+  authorization = ''
 ) {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...requestHeaders };
   if (withCredential) {
     try {
       const credentials = JSON.parse(window.localStorage.getItem('credentials')!);
-      headers.cookie = `pass_ticket=${credentials.pass_ticket};wap_sid2=${credentials.wap_sid2}`;
+      if (!headers.cookie) {
+        headers.cookie = `pass_ticket=${credentials.pass_ticket};wap_sid2=${credentials.wap_sid2}`;
+      }
     } catch (e) {}
   }
 
   let targetURL = proxy
-    ? `${proxy}?url=${encodeURIComponent(url)}&headers=${encodeURIComponent(JSON.stringify(headers))}`
+    ? `${proxy}?url=${encodeURIComponent(url)}&headers=${encodeURIComponent(JSON.stringify(headers))}&authorization=${authorization}`
     : url;
   targetURL = targetURL.replace(/^http:\/\//, 'https://');
 

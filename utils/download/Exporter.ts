@@ -64,6 +64,7 @@ export class Exporter extends BaseDownloader {
     this.exportType = type;
     this.isRunning = true;
     const start = Date.now();
+    let exportError: unknown = null;
     this.emit('export:begin');
 
     this.allAccountInfo = await getAllInfo();
@@ -118,10 +119,13 @@ export class Exporter extends BaseDownloader {
         // 3. 将资源以 data URL 嵌入，生成 PDF 文件
         await this.exportPdfFiles();
       }
+    } catch (error) {
+      exportError = error;
+      throw error;
     } finally {
       this.isRunning = false;
       const elapse = Math.round((Date.now() - start) / 1000);
-      this.emit('export:finish', elapse);
+      this.emit('export:finish', elapse, exportError);
       this.cancelAllPending();
     }
   }
@@ -512,6 +516,7 @@ export class Exporter extends BaseDownloader {
   private async exportObsidianWikiFiles() {
     const total = this.urls.length;
     const exportedEntries: WikiExportEntry[] = [];
+    const skippedReasons: string[] = [];
     const manifest: Record<string, any> = {};
 
     this.emit('export:total', total);
@@ -525,21 +530,33 @@ export class Exporter extends BaseDownloader {
       async url => {
         const cached = await getHtmlCache(url);
         if (!cached) {
-          console.warn(`文章(url: ${url}) 的 HTML 缓存不存在，跳过`);
+          const reason = `文章(url: ${url}) 的 HTML 缓存不存在，跳过`;
+          skippedReasons.push(reason);
+          console.warn(reason);
           return;
         }
 
         const article = await getArticleByLink(url);
+        if (!article) {
+          const reason = `文章(url: ${url}) 记录不存在，跳过`;
+          skippedReasons.push(reason);
+          console.warn(reason);
+          return;
+        }
         const html = await cached.file.text();
         let cgiData: any = null;
         try {
           cgiData = await parseCgiDataNew(html);
         } catch {
-          console.warn(`文章(url: ${url}) 解析 cgiDataNew 失败，跳过`);
+          const reason = `文章(url: ${url}) 解析 cgiDataNew 失败，跳过`;
+          skippedReasons.push(reason);
+          console.warn(reason);
           return;
         }
         if (!cgiData) {
-          console.warn(`文章(url: ${url}) cgiDataNew 为空，跳过`);
+          const reason = `文章(url: ${url}) cgiDataNew 为空，跳过`;
+          skippedReasons.push(reason);
+          console.warn(reason);
           return;
         }
 
@@ -694,6 +711,11 @@ export class Exporter extends BaseDownloader {
       },
       { concurrency: DEFAULT_MARKDOWN_OPTIONS.concurrency, progressEvent: 'export:write:progress' }
     );
+
+    if (exportedEntries.length === 0) {
+      const detail = skippedReasons[0] ? `首个跳过原因：${skippedReasons[0]}` : '未写入任何文章文件';
+      throw new Error(`Obsidian Wiki 导出失败：没有可导出的文章。${detail}`);
+    }
 
     await this.writeObsidianEntities(exportedEntries);
     await this.writeObsidianIndex(exportedEntries);

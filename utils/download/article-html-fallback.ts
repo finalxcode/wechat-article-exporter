@@ -6,6 +6,12 @@ export interface ArticleHTMLFallbackResult {
   html?: string;
 }
 
+export interface ArticleHTMLFallbackOptions {
+  proxies?: string[];
+  headers?: Record<string, string>;
+  authorization?: string;
+}
+
 /**
  * 使用合集下载同款代理池策略抓取文章 HTML。
  * Downloader 的常规路径失败时走这里，避免文章页导出和合集下载出现行为分叉。
@@ -13,14 +19,22 @@ export interface ArticleHTMLFallbackResult {
 export async function downloadArticleHTMLWithProxyPool(
   articleURL: string,
   title: string,
-  withCredential = false
+  withCredential = false,
+  options: ArticleHTMLFallbackOptions = {}
 ): Promise<ArticleHTMLFallbackResult> {
   let html = '';
   let deleted = false;
   const parser = new DOMParser();
 
   const htmlDownloadFn = async (url: string, proxy: string) => {
-    const fullHTML = await downloadAssetWithProxy<string>(url, proxy, withCredential);
+    const fullHTML = await downloadAssetWithProxy<string>(
+      url,
+      proxy,
+      withCredential,
+      30,
+      options.headers || {},
+      options.authorization || ''
+    );
     const document = parser.parseFromString(fullHTML, 'text/html');
     const $jsContent = document.querySelector('#js_content');
     const $layout = document.querySelector('#js_fullscreen_layout_padding');
@@ -40,7 +54,7 @@ export async function downloadArticleHTMLWithProxyPool(
     return new Blob([fullHTML]).size;
   };
 
-  await pool.downloads([articleURL], htmlDownloadFn);
+  await pool.downloads([articleURL], htmlDownloadFn, true, options.proxies);
 
   if (html) {
     return { status: 'Success', html };

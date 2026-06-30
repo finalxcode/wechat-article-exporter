@@ -242,7 +242,10 @@ export default () => {
     manager.on('export:write:progress', (index: number) => {
       completed_count.value = index;
     });
-    manager.on('export:finish', (seconds: number) => {
+    manager.on('export:finish', (seconds: number, error?: unknown) => {
+      if (error) {
+        return;
+      }
       console.debug('耗时:', formatElapsedTime(seconds));
       toast.success('Obsidian 导出完成', `本次导出耗时 ${formatElapsedTime(seconds)}`);
     });
@@ -252,7 +255,7 @@ export default () => {
       await manager.startExport('obsidian');
     } catch (error) {
       console.error('导出任务失败:', error);
-      alert((error as Error).message);
+      toast.error('Obsidian 导出失败', (error as Error).message);
     } finally {
       loading.value = false;
     }
