@@ -1,3 +1,4 @@
+import { useLocalStorage } from '@vueuse/core';
 import { throwException, timeout } from '#shared/utils/helpers';
 import { parseCgiDataNew, validateHTMLContent } from '#shared/utils/html';
 import usePreferences from '~/composables/usePreferences';
@@ -11,8 +12,9 @@ import { updateMetadataCache } from '~/store/v2/metadata';
 import type { CommentResponse, ReplyResponse } from '~/types/comment';
 import type { ParsedCredential } from '~/types/credential';
 import type { Preferences } from '~/types/preferences';
+import { downloadArticleHTMLWithProxyPool } from '~/utils/download/article-html-fallback';
 import { BaseDownloader } from '~/utils/download/BaseDownloader';
-import type { DownloadOptions } from './types';
+import type { DownloaderStatus, DownloadOptions } from './types';
 
 type DownloadType = 'html' | 'metadata' | 'comments' | 'fakeid';
 
@@ -30,7 +32,7 @@ export class Downloader extends BaseDownloader {
   }
 
   // 启动抓取任务
-  public async startDownload(type: DownloadType) {
+  public async startDownload(type: DownloadType): Promise<DownloaderStatus> {
     if (this.isRunning) {
       throw new Error('下载任务正在运行中，无需重复启动');
     }
@@ -52,6 +54,8 @@ export class Downloader extends BaseDownloader {
       this.emit('download:finish', elapse, this.getStatus());
       this.cancelAllPending();
     }
+
+    return this.getStatus();
   }
 
   // 停止下载任务
@@ -142,6 +146,39 @@ export class Downloader extends BaseDownloader {
     this.failed.add(url);
   }
 
+  private async downloadHTMLWithFallback(url: string, title: string, fakeid: string): Promise<void> {
+    try {
+      const result = await downloadArticleHTMLWithProxyPool(url, title, true);
+      if (result.status === 'Deleted') {
+        console.warn(`文章(url: ${url} )已被删除`);
+        this.emit('download:deleted', url);
+        this.pending.delete(url);
+        this.deleted.add(url);
+        return;
+      }
+
+      if (result.html) {
+        const blob = new Blob([result.html], { type: 'text/html' });
+        const [, commentID] = validateHTMLContent(result.html);
+        await updateHtmlCache({
+          fakeid,
+          url,
+          title,
+          file: blob,
+          commentID,
+        });
+        this.pending.delete(url);
+        this.completed.add(url);
+        return;
+      }
+    } catch (error) {
+      console.warn(`文章(url: ${url} )兜底下载失败:`, error);
+    }
+
+    this.pending.delete(url);
+    this.failed.add(url);
+  }
+
   // 下载 HTML 任务
   private async downloadHTMLTask(url: string): Promise<void> {
     this.pending.add(url);
@@ -197,15 +234,16 @@ export class Downloader extends BaseDownloader {
           this.proxyManager.recordSuccess(proxy);
           return;
         } else if (status === 'Exception' && commentID) {
-          // 文章状态异常
+          // 文章状态异常，可能是当前代理触发了微信风控；继续重试并在最后走代理池兜底
           console.warn(`文章(url: ${url} )状态异常: ${commentID}`);
-
-          // 通知外边更新文章状态
-          this.emit('download:exception', url, commentID);
-          this.pending.delete(url);
-          this.failed.add(url);
-          this.proxyManager.recordSuccess(proxy);
-          return;
+          await updateDebugCache({
+            fakeid: article.fakeid,
+            type: `exception:${commentID}`,
+            url: url,
+            title: article.title,
+            file: blob,
+          });
+          throwException(`文章(url: ${url} )状态异常: ${commentID}`);
         } else if (status === 'Exception' && !commentID) {
           // 文章下载失败(风控导致的)
           console.warn(`文章(url: ${url} )下载失败(风控所致)`);
@@ -234,8 +272,7 @@ export class Downloader extends BaseDownloader {
       }
     }
 
-    this.pending.delete(url);
-    this.failed.add(url);
+    await this.downloadHTMLWithFallback(url, article.title, article.fakeid);
   }
 
   // 下载阅读量等元数据任务
@@ -375,7 +412,14 @@ export class Downloader extends BaseDownloader {
         const proxy = this.proxyManager.getBestProxy();
 
         try {
-          const response = await this.fetchComments(article.fakeid, cached.commentID!, buffer, proxy, article.appmsgid, article.itemidx);
+          const response = await this.fetchComments(
+            article.fakeid,
+            cached.commentID!,
+            buffer,
+            proxy,
+            article.appmsgid,
+            article.itemidx
+          );
           this.proxyManager.recordSuccess(proxy);
 
           if (response.base_resp.ret === 0) {
@@ -478,8 +522,9 @@ export class Downloader extends BaseDownloader {
       const Authorization = (preferences.value as Preferences).privateProxyAuthorization || '';
       const url = `https://mp.weixin.qq.com/mp/appmsg_comment?action=getcomment&scene=0&appmsgid=${appmsgid}&idx=${itemidx}&__biz=${targetCredential.biz}&comment_id=${commentID}&uin=${targetCredential.uin}&key=${targetCredential.key}&pass_ticket=${encodeURIComponent(targetCredential.pass_ticket)}&appmsg_token=${encodeURIComponent(targetCredential.appmsg_token)}&wxtoken=777&devicetype=UnifiedPCMac&comment_scene=0&buffer=${buffer}&offset=0&limit=100&x5=0&f=json`;
       const headers: Record<string, string> = {
-        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Safari/537.36 MicroMessenger/6.8.0(0x16080000) NetType/WIFI MiniProgramEnv/Mac MacWechat/WECHAT/WeChatBrowser XWEB/1191',
-        'Referer': 'https://mp.weixin.qq.com/',
+        'User-Agent':
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Safari/537.36 MicroMessenger/6.8.0(0x16080000) NetType/WIFI MiniProgramEnv/Mac MacWechat/WECHAT/WeChatBrowser XWEB/1191',
+        Referer: 'https://mp.weixin.qq.com/',
       };
       if (targetCredential.cookie) {
         headers.Cookie = targetCredential.cookie;
@@ -526,8 +571,9 @@ export class Downloader extends BaseDownloader {
       const Authorization = (preferences.value as Preferences).privateProxyAuthorization || '';
       const url = `https://mp.weixin.qq.com/mp/appmsg_comment?action=getcommentreply&scene=0&appmsgid=${appmsgid}&idx=${itemidx}&__biz=${targetCredential.biz}&comment_id=${commentID}&uin=${targetCredential.uin}&key=${targetCredential.key}&pass_ticket=${encodeURIComponent(targetCredential.pass_ticket)}&appmsg_token=${encodeURIComponent(targetCredential.appmsg_token)}&wxtoken=777&devicetype=UnifiedPCMac&content_id=${contentID}&max_reply_id=${maxReplyID}&limit=100&x5=0&f=json`;
       const headers: Record<string, string> = {
-        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Safari/537.36 MicroMessenger/6.8.0(0x16080000) NetType/WIFI MiniProgramEnv/Mac MacWechat/WECHAT/WeChatBrowser XWEB/1191',
-        'Referer': 'https://mp.weixin.qq.com/',
+        'User-Agent':
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Safari/537.36 MicroMessenger/6.8.0(0x16080000) NetType/WIFI MiniProgramEnv/Mac MacWechat/WECHAT/WeChatBrowser XWEB/1191',
+        Referer: 'https://mp.weixin.qq.com/',
       };
       if (targetCredential.cookie) {
         headers.Cookie = targetCredential.cookie;
@@ -569,9 +615,7 @@ export class Downloader extends BaseDownloader {
     let commentNum = 0;
 
     try {
-      const barData = cgiData.user_info?.appmsg_bar_data
-        || cgiData.appmsg_bar_data
-        || cgiData.user_info;
+      const barData = cgiData.user_info?.appmsg_bar_data || cgiData.appmsg_bar_data || cgiData.user_info;
       if (barData) {
         readNum = barData.read_num || 0; // 阅读量
         oldLikeNum = barData.old_like_count || 0; // 点赞

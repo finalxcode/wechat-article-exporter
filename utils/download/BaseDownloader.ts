@@ -1,3 +1,4 @@
+import { useLocalStorage } from '@vueuse/core';
 import { sleep, timeout } from '#shared/utils/helpers';
 import usePreferences from '~/composables/usePreferences';
 import { PUBLIC_PROXY_LIST } from '~/config/public-proxy';

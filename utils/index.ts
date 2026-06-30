@@ -1,44 +1,13 @@
 import JSZip from 'jszip';
 import mime from 'mime';
 import { formatTimeStamp, sleep } from '#shared/utils/helpers';
-import { request } from '#shared/utils/request';
 import { getComment } from '~/apis';
 import { getAssetCache, updateAssetCache } from '~/store/v2/assets';
 import type { DownloadableArticle } from '~/types/types';
 import type { AudioResource, VideoPageInfo } from '~/types/video';
 import * as pool from '~/utils/pool';
 import { extractCommentId } from './comment';
-
-/**
- * 使用代理下载资源
- * @param url 资源地址
- * @param proxy 代理地址
- * @param withCredential
- * @param timeout 超时时间(单位: 秒)，默认 30
- */
-async function downloadAssetWithProxy<T extends Blob | string>(
-  url: string,
-  proxy: string | undefined,
-  withCredential = false,
-  timeout = 30
-) {
-  const headers: Record<string, string> = {};
-  if (withCredential) {
-    try {
-      const credentials = JSON.parse(window.localStorage.getItem('credentials')!);
-      headers.cookie = `pass_ticket=${credentials.pass_ticket};wap_sid2=${credentials.wap_sid2}`;
-    } catch (e) {}
-  }
-  let targetURL = proxy
-    ? `${proxy}?url=${encodeURIComponent(url)}&headers=${encodeURIComponent(JSON.stringify(headers))}`
-    : url;
-  targetURL = targetURL.replace(/^http:\/\//, 'https://');
-
-  return await request<T>(targetURL, {
-    timeout: timeout * 1000,
-    referrerPolicy: 'unsafe-url',
-  });
-}
+import { downloadAssetWithProxy } from './proxy-download';
 
 /**
  * 下载文章的 html

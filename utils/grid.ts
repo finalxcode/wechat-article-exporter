@@ -1,4 +1,5 @@
 import type {
+  ColDef,
   IDateFilterParams,
   ISetFilterParams,
   ITextFilterParams,
@@ -43,6 +44,33 @@ export function createTextColumnFilterParams(): ITextFilterParams {
     filterOptions: ['contains', 'notContains'],
     maxNumConditions: 1,
   };
+}
+
+export function createSetColumnFilterDef(hasAgGridEnterprise: boolean): Pick<ColDef, 'filter' | 'filterParams'> {
+  return hasAgGridEnterprise
+    ? {
+        filter: 'agSetColumnFilter',
+      }
+    : {
+        filter: 'agTextColumnFilter',
+        filterParams: createTextColumnFilterParams(),
+      };
+}
+
+export function createBooleanColumnFilterDef(
+  hasAgGridEnterprise: boolean,
+  trueLabel: string,
+  falseLabel: string
+): Pick<ColDef, 'filter' | 'filterParams'> {
+  return hasAgGridEnterprise
+    ? {
+        filter: 'agSetColumnFilter',
+        filterParams: createBooleanColumnFilterParams(trueLabel, falseLabel),
+      }
+    : {
+        filter: 'agTextColumnFilter',
+        filterParams: createTextColumnFilterParams(),
+      };
 }
 
 // 数字类型的 ValueGetter

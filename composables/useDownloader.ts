@@ -34,12 +34,13 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
   let downloader: Downloader | null = null;
 
   // 抓取文章内容(html)
-  async function downloadArticleHTML(urls: string[]) {
+  async function downloadArticleHTML(urls: string[]): Promise<DownloaderStatus | undefined> {
     if (urls.length === 0) {
       toast.warning('提示', '请先选择文章');
       return;
     }
 
+    let finalStatus: DownloaderStatus | undefined;
     try {
       loading.value = true;
       cleanupDownloader();
@@ -71,8 +72,10 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
       });
       downloader.on('download:finish', (seconds: number, status: DownloaderStatus) => {
         console.debug('耗时:', formatElapsedTime(seconds));
-        toast.success(
-          '【文章内容】抓取完成',
+        const failedCount = status.failed.length + status.deleted.length;
+        const notify = failedCount > 0 ? toast.error : toast.success;
+        notify(
+          failedCount > 0 ? '【文章内容】抓取未完成' : '【文章内容】抓取完成',
           `本次抓取耗时 ${formatElapsedTime(seconds)}, 成功:${status.completed.length}, 失败:${status.failed.length}, 检测到已被删除:${status.deleted.length}`
         );
       });
@@ -80,7 +83,7 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
         toast.info('HTML下载任务已停止');
       });
 
-      await downloader.startDownload('html');
+      finalStatus = await downloader.startDownload('html');
     } catch (error) {
       console.error('【文章内容】抓取失败:', error);
       alert((error as Error).message);
@@ -88,15 +91,18 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
       loading.value = false;
       cleanupDownloader();
     }
+
+    return finalStatus;
   }
 
   // 抓取文章阅读量、点赞量等元数据
-  async function downloadArticleMetadata(urls: string[]) {
+  async function downloadArticleMetadata(urls: string[]): Promise<DownloaderStatus | undefined> {
     if (urls.length === 0) {
       toast.warning('提示', '请先选择文章');
       return;
     }
 
+    let finalStatus: DownloaderStatus | undefined;
     try {
       loading.value = true;
       cleanupDownloader();
@@ -136,7 +142,7 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
         );
       });
 
-      await downloader.startDownload('metadata');
+      finalStatus = await downloader.startDownload('metadata');
     } catch (error) {
       console.error('【阅读量】抓取失败:', error);
       alert((error as Error).message);
@@ -144,15 +150,18 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
       loading.value = false;
       cleanupDownloader();
     }
+
+    return finalStatus;
   }
 
   // 抓取文章留言数据
-  async function downloadArticleComment(urls: string[]) {
+  async function downloadArticleComment(urls: string[]): Promise<DownloaderStatus | undefined> {
     if (urls.length === 0) {
       toast.warning('提示', '请先选择文章');
       return;
     }
 
+    let finalStatus: DownloaderStatus | undefined;
     try {
       loading.value = true;
       cleanupDownloader();
@@ -180,7 +189,7 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
         );
       });
 
-      await downloader.startDownload('comments');
+      finalStatus = await downloader.startDownload('comments');
     } catch (error) {
       console.error('【留言内容】抓取失败:', error);
       alert((error as Error).message);
@@ -188,15 +197,18 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
       loading.value = false;
       cleanupDownloader();
     }
+
+    return finalStatus;
   }
 
   // 修复单篇文章fakeid
-  async function fixSingleFakeidTask(urls: string[]) {
+  async function fixSingleFakeidTask(urls: string[]): Promise<DownloaderStatus | undefined> {
     if (urls.length === 0) {
       toast.warning('提示', '请先选择文章');
       return;
     }
 
+    let finalStatus: DownloaderStatus | undefined;
     try {
       loading.value = true;
       cleanupDownloader();
@@ -227,7 +239,7 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
         );
       });
 
-      await downloader.startDownload('fakeid');
+      finalStatus = await downloader.startDownload('fakeid');
     } catch (error) {
       console.error('【fakeid】修复失败:', error);
       alert((error as Error).message);
@@ -235,17 +247,22 @@ export default (options: Partial<DownloadArticleOptions> = {}) => {
       loading.value = false;
       cleanupDownloader();
     }
+
+    return finalStatus;
   }
 
-  async function download(type: 'html' | 'metadata' | 'comment' | 'fakeid', urls: string[]) {
+  async function download(
+    type: 'html' | 'metadata' | 'comment' | 'fakeid',
+    urls: string[]
+  ): Promise<DownloaderStatus | undefined> {
     if (type === 'html') {
-      await downloadArticleHTML(urls);
+      return downloadArticleHTML(urls);
     } else if (type === 'metadata') {
-      await downloadArticleMetadata(urls);
+      return downloadArticleMetadata(urls);
     } else if (type === 'comment') {
-      await downloadArticleComment(urls);
+      return downloadArticleComment(urls);
     } else if (type === 'fakeid') {
-      await fixSingleFakeidTask(urls);
+      return fixSingleFakeidTask(urls);
     }
   }
 

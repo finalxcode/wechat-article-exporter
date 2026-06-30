@@ -1,4 +1,6 @@
+import { useLocalStorage } from '@vueuse/core';
 import { request } from '#shared/utils/request';
+import useLoginAccount from '~/composables/useLoginAccount';
 import { ACCOUNT_LIST_PAGE_SIZE, ARTICLE_LIST_PAGE_SIZE } from '~/config';
 import { updateArticleCache } from '~/store/v2/article';
 import { type MpAccount, updateLastUpdateTime } from '~/store/v2/info';
@@ -16,6 +18,15 @@ import type {
 
 const loginAccount = useLoginAccount();
 const credentials = useLocalStorage<ParsedCredential[]>('auto-detect-credentials:credentials', []);
+
+function isSessionExpired(ret: number, message = ''): boolean {
+  return ret === 200003 || (ret === -1 && (message.includes('未登录') || message.includes('登录已过期')));
+}
+
+function throwSessionExpired() {
+  loginAccount.value = null;
+  throw new Error('session expired');
+}
 
 /**
  * 获取文章列表
@@ -63,9 +74,8 @@ export async function getArticleList(
       return publish_info.appmsgex;
     });
     return [articles, isCompleted, publish_page.total_count];
-  } else if (resp.base_resp.ret === 200003) {
-    loginAccount.value = null;
-    throw new Error('session expired');
+  } else if (isSessionExpired(resp.base_resp.ret, resp.base_resp.err_msg)) {
+    throwSessionExpired();
   } else {
     throw new Error(`${resp.base_resp.ret}:${resp.base_resp.err_msg}`);
   }
@@ -91,9 +101,8 @@ export async function getAccountList(begin = 0, keyword = ''): Promise<[AccountI
     const isCompleted = begin === 0 ? resp.total < ACCOUNT_LIST_PAGE_SIZE : resp.total === 0;
 
     return [resp.list, isCompleted];
-  } else if (resp.base_resp.ret === 200003) {
-    loginAccount.value = null;
-    throw new Error('session expired');
+  } else if (isSessionExpired(resp.base_resp.ret, resp.base_resp.err_msg)) {
+    throwSessionExpired();
   } else {
     throw new Error(`${resp.base_resp.ret}:${resp.base_resp.err_msg}`);
   }
