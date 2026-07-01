@@ -1095,17 +1095,31 @@ export class Exporter extends BaseDownloader {
     const total = this.urls.length;
     this.emit('export:total', total);
 
-    await this.processFileExportQueue(this.urls, async url => {
-      const filename = await this.exportDirName(url);
-      console.log(`开始导出: ${filename}(${url})`);
+    const writtenCount = { value: 0 };
+    const skippedReasons: string[] = [];
 
-      const content = await this.getRenderedHTML(url);
-      if (!content) return;
-      const blob = window.htmlDocx.asBlob(content) as Blob;
-
-      await this.writeFile(filename + '.docx', blob);
-    });
+    await this.processFileExportQueue(
+      this.urls,
+      async url => {
+        const content = await this.getRenderedHTML(url);
+        if (!content) {
+          skippedReasons.push(`文章(url: ${url}) 无法渲染 HTML，跳过`);
+          return;
+        }
+        const filename = await this.exportDirName(url);
+        console.log(`开始导出: ${filename}(${url})`);
+        const blob = window.htmlDocx.asBlob(content) as Blob;
+        await this.writeFile(filename + '.docx', blob);
+        writtenCount.value++;
+      },
+      { concurrency: 5, progressEvent: 'export:progress' }
+    );
     await sleep(100);
+
+    if (writtenCount.value === 0) {
+      const detail = skippedReasons[0] ? `首个跳过原因：${skippedReasons[0]}` : '未写入任何文章文件';
+      throw new Error(`Word 导出失败：没有可导出的文章。${detail}`);
+    }
   }
 
   /**

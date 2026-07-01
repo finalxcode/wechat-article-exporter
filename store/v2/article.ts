@@ -3,6 +3,7 @@ import { db } from './db';
 import { type MpAccount, updateInfoCache } from './info';
 
 export type ArticleAsset = AppMsgExWithFakeID;
+export const SINGLE_ARTICLE_FAKEID = 'SINGLE_ARTICLE_FAKEID';
 
 /**
  * 更新文章缓存
@@ -84,7 +85,8 @@ export async function getArticleCache(fakeid: string, create_time: number): Prom
  * @param url
  */
 export async function getArticleByLink(url: string): Promise<AppMsgExWithFakeID> {
-  const article = await db.article.where('link').equals(url).first();
+  const articles = await db.article.where('link').equals(url).toArray();
+  const article = articles.find(article => article.fakeid !== SINGLE_ARTICLE_FAKEID) || articles[0];
   if (!article) {
     throw new Error(`Article(${url}) does not exist`);
   }
@@ -96,7 +98,7 @@ export async function getSingleArticleByLink(url: string): Promise<AppMsgExWithF
   const article = await db.article
     .where('link')
     .equals(url)
-    .and(article => article.fakeid === 'SINGLE_ARTICLE_FAKEID')
+    .and(article => article.fakeid === SINGLE_ARTICLE_FAKEID)
     .first();
   if (!article) {
     throw new Error(`Article(${url}) does not exist`);
@@ -144,15 +146,23 @@ export async function updateArticleStatus(url: string, status: string): Promise<
  */
 export async function updateArticleFakeid(url: string, fakeid: string): Promise<void> {
   await db.transaction('rw', 'article', async () => {
-    await db.article
+    const articles = await db.article
       .where('link')
       .equals(url)
-      .and(article => article.fakeid === 'SINGLE_ARTICLE_FAKEID')
-      .modify(article => {
-        article.fakeid = fakeid;
+      .and(article => article.fakeid === SINGLE_ARTICLE_FAKEID)
+      .toArray();
 
-        // 标记改数据是【单篇文章下载】添加的
-        article._single = true;
-      });
+    for (const article of articles) {
+      await db.article.delete(`${SINGLE_ARTICLE_FAKEID}:${article.aid}`);
+      await db.article.put(
+        {
+          ...article,
+          fakeid,
+          // 标记改数据是【单篇文章下载】添加的
+          _single: true,
+        },
+        `${fakeid}:${article.aid}`
+      );
+    }
   });
 }

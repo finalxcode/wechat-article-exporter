@@ -171,8 +171,16 @@ export class Downloader extends BaseDownloader {
       if (result.html) {
         const blob = new Blob([result.html], { type: 'text/html' });
         const [, commentID] = validateHTMLContent(result.html);
+        // 从 HTML 中解析真实 fakeid，避免 SINGLE_ARTICLE_FAKEID 导致缓存 key 错误
+        let resolvedFakeid = fakeid;
+        try {
+          const cgiData = await parseCgiDataNew(result.html);
+          resolvedFakeid = cgiData?.bizuin || fakeid;
+        } catch {
+          // 解析失败时使用传入的 fakeid
+        }
         await updateHtmlCache({
-          fakeid,
+          fakeid: resolvedFakeid,
           url,
           title,
           file: blob,
@@ -224,9 +232,17 @@ export class Downloader extends BaseDownloader {
         const html = await blob.text();
         const [status, commentID] = validateHTMLContent(html);
         if (status === 'Success') {
+          // 从 HTML 中解析真实 fakeid，避免 SINGLE_ARTICLE_FAKEID 导致缓存 key 错误
+          let resolvedFakeid = article.fakeid;
+          try {
+            const cgiData = await parseCgiDataNew(html);
+            resolvedFakeid = cgiData?.bizuin || article.fakeid;
+          } catch {
+            // 解析失败时使用 article 中的 fakeid
+          }
           // 下载成功
           await updateHtmlCache({
-            fakeid: article.fakeid,
+            fakeid: resolvedFakeid,
             url: url,
             title: article.title,
             file: blob,
