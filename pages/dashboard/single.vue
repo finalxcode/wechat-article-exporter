@@ -390,10 +390,6 @@ function upsertArticleStub(row: SingleArticleRow) {
   return db.article.put(buildVirtualArticle(row), `${row.fakeid}:${row.aid}`);
 }
 
-async function deleteArticleStub(row: SingleArticleRow) {
-  await db.article.delete(`${row.fakeid}:${row.aid}`);
-}
-
 function updateRowFromCgiData(row: SingleArticleRow, cgiData: any) {
   const now = dayjs().unix();
   const fakeid = cgiData?.bizuin || cgiData?.biz || row.fakeid;
@@ -471,9 +467,22 @@ async function hydrateSingleArticleContent(row: SingleArticleRow): Promise<boole
     return false;
   }
 
-  await deleteArticleStub(row);
+  // 在更新 row 之前保存旧的 key，因为 updateRowFromCgiData 会改变 row.aid
+  const oldAid = row.aid;
   updateRowFromCgiData(row, cgiData);
   const blob = new Blob([result.html], { type: 'text/html' });
+
+  // 原子替换文章记录：在新旧 key 之间切换，防止中间异常导致记录丢失
+  const oldKey = `${SINGLE_ARTICLE_FAKEID}:${oldAid}`;
+  const newKey = `${row.fakeid}:${row.aid}`;
+  await db.transaction('rw', db.article, async () => {
+    // 先插入新记录（新 key），确保旧记录仍在
+    await db.article.put(buildVirtualArticle(row), newKey);
+    // 再删除旧记录
+    await db.article.delete(oldKey);
+  });
+
+  // updateArticleFakeid 不再需要：原子事务已完成了旧 key 删除 + 新 key 插入
   await updateHtmlCache({
     fakeid: row.fakeid,
     url: row.link,
@@ -481,8 +490,6 @@ async function hydrateSingleArticleContent(row: SingleArticleRow): Promise<boole
     file: blob,
     commentID,
   });
-  await upsertArticleStub(row);
-  await updateArticleFakeid(row.link, row.fakeid);
   await updateArticleStatus(row.link, '正常');
   await articleDeleted(row.link, false);
   updateRow(row);
