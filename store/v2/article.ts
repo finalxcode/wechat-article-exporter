@@ -83,14 +83,12 @@ export async function getArticleCache(fakeid: string, create_time: number): Prom
 /**
  * 根据 url 获取文章对象
  * @param url
+ * @returns 文章对象，不存在时返回 null（不再抛错，调用方自行决定降级行为）
  */
-export async function getArticleByLink(url: string): Promise<AppMsgExWithFakeID> {
+export async function getArticleByLink(url: string): Promise<AppMsgExWithFakeID | null> {
   const articles = await db.article.where('link').equals(url).toArray();
   const article = articles.find(article => article.fakeid !== SINGLE_ARTICLE_FAKEID) || articles[0];
-  if (!article) {
-    throw new Error(`Article(${url}) does not exist`);
-  }
-  return article;
+  return article || null;
 }
 
 // 根据 url 获取 SINGLE_ARTICLE_FAKEID 文章对象

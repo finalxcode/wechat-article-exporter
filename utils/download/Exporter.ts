@@ -308,6 +308,11 @@ export class Exporter extends BaseDownloader {
       console.debug(`(${i + 1}/${total})开始导出: ${url}`);
 
       const article = await getArticleByLink(url);
+      if (!article) {
+        console.warn(`文章(url: ${url}) 记录不存在，跳过`);
+        this.emit('export:progress', i + 1);
+        continue;
+      }
       const accountName = await getAccountNameByFakeid(article.fakeid);
       const exportedArticle: ExcelExportEntity = { ...article, _accountName: accountName };
       if (preferences.value.exportConfig.exportExcelIncludeContent) {
@@ -341,6 +346,11 @@ export class Exporter extends BaseDownloader {
       console.log(`(${i + 1}/${total})开始导出: ${url}`);
 
       const article = await getArticleByLink(url);
+      if (!article) {
+        console.warn(`文章(url: ${url}) 记录不存在，跳过`);
+        this.emit('export:progress', i + 1);
+        continue;
+      }
       const accountName = await getAccountNameByFakeid(article.fakeid);
       const exportedArticle: ExcelExportEntity = { ...article, _accountName: accountName };
 
@@ -1639,6 +1649,11 @@ ${commentHTML}
     const maxlength = (preferences.value as Preferences).exportConfig.maxlength;
 
     const article = await getArticleByLink(articleUrl);
+    if (!article) {
+      console.warn(`文章(url: ${articleUrl}) 记录不存在，使用默认目录名`);
+      return dirnameTpl;
+    }
+
     const articleUpdateTime = dayjs.unix(article.update_time);
     const account = this.allAccountInfo.find(account => account.fakeid === article.fakeid);
     if (account && account.nickname) {
