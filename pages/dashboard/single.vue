@@ -747,6 +747,20 @@ async function ensureSelectedContentDownloaded(): Promise<boolean> {
     return false;
   }
 
+  // 刷新已成功下载的 row 状态
+  for (const url of status.completed) {
+    const article = globalRowData.value.find(a => a.link === url);
+    if (article && !article.contentDownload) {
+      article.contentDownload = true;
+      article._status = '正常';
+      await updateRowFromHtml(article);
+      await updateArticleStatus(url, '正常');
+      article.is_deleted = false;
+      await articleDeleted(url, false);
+      updateRow(article);
+    }
+  }
+
   return true;
 }
 

@@ -301,6 +301,7 @@ export class Downloader extends BaseDownloader {
       }
     }
 
+    // 所有重试都失败了，走兜底下载
     await this.downloadHTMLWithFallback(url, article.title, article.fakeid);
   }
 

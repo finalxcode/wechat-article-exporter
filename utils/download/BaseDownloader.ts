@@ -23,6 +23,7 @@ export class BaseDownloader {
   protected readonly completed: Set<string>; // 文章抓取成功列表
   protected readonly failed: Set<string>; // 文章抓取异常列表
   protected readonly deleted: Set<string>; // 文章已删除列表
+  protected readonly urlFailures: Map<string, number>; // 跟踪每个URL的失败次数，避免无限重试
 
   protected readonly options: Required<DownloadOptions>;
   protected isRunning: boolean;
@@ -44,6 +45,7 @@ export class BaseDownloader {
     this.completed = new Set();
     this.failed = new Set();
     this.deleted = new Set();
+    this.urlFailures = new Map();
     this.isRunning = false;
     this.abortControllers = new Map();
     this.events = new Map();
@@ -130,10 +132,33 @@ export class BaseDownloader {
   // 代理下载失败时的处理逻辑
   protected handleDownloadFailure(proxy: string, url: string, attempt: number, error: any): void {
     this.proxyManager.recordFailure(proxy);
+    // 跟踪每个URL的失败次数
+    if (!this.urlFailures.has(url)) {
+      this.urlFailures.set(url, 0);
+    }
+    this.urlFailures.set(url, this.urlFailures.get(url)! + 1);
     console.warn(`Attempt ${attempt + 1} failed for ${url} using ${proxy}:`, error);
   }
 
-  // 下载
+  // 检查URL是否达到最大失败次数，不再重试
+  protected shouldSkipRetry(url: string): boolean {
+    const failedCount = this.urlFailures.get(url) || 0;
+    return failedCount >= this.options.maxRetries;
+  }
+
+  // 重置URL失败计数（当成功时调用）
+  protected resetUrlFailureCount(url: string): void {
+    this.urlFailures.delete(url);
+  }
+
+  /**
+   * 执行实际下载操作
+   * @param fakeid 伪ID，用于获取credentials
+   * @param url 目标URL
+   * @param proxy 使用的代理
+   * @param withCredential 是否使用credentials进行下载
+   * @returns 返回Blob对象
+   */
   protected async download(fakeid: string, url: string, proxy: string, withCredential = false): Promise<Blob> {
     const abortController = new AbortController();
     this.abortControllers.set(url, abortController);
@@ -164,6 +189,8 @@ export class BaseDownloader {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
 
+      // 下载成功，重置URL失败计数
+      this.resetUrlFailureCount(url);
       return response.blob();
     } catch (error) {
       clearTimeout(timeoutId);

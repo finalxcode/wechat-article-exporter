@@ -83,7 +83,7 @@ export class ProxyManager {
   }
 
   // 记录代理失败
-  public recordFailure(proxy: string): void {
+  public recordFailure(proxy: string, error?: Error): void {
     this.busyProxies.delete(proxy);
     const status = this.proxyStatus.get(proxy);
     if (!status) return;
@@ -93,6 +93,11 @@ export class ProxyManager {
 
     // 连续失败指定次数则进入冷却
     status.cooldown = status.failures >= this.maxFailures;
+
+    // 记录详细错误信息
+    if (error) {
+      status.lastError = error;
+    }
   }
 
   // 记录代理成功

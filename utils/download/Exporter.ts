@@ -1118,7 +1118,18 @@ export class Exporter extends BaseDownloader {
         }
         const filename = await this.exportDirName(url);
         console.log(`开始导出: ${filename}(${url})`);
-        const blob = window.htmlDocx.asBlob(content) as Blob;
+        let blob: Blob;
+        try {
+          blob = (window as any).htmlDocx?.asBlob(content) as Blob;
+        } catch (e) {
+          skippedReasons.push(`文章(url: ${url}) 导出 Word 失败: html-docx 库不可用`);
+          console.error('htmlDocx.asBlob failed:', e);
+          return;
+        }
+        if (!blob) {
+          skippedReasons.push(`文章(url: ${url}) 导出 Word 失败: html-docx 库未加载，无法生成 DOCX`);
+          return;
+        }
         await this.writeFile(filename + '.docx', blob);
         writtenCount.value++;
       },
@@ -1141,12 +1152,17 @@ export class Exporter extends BaseDownloader {
     const total = this.urls.length;
     this.emit('export:write', total);
 
+    const writtenCount = { value: 0 };
+    const skippedReasons: string[] = [];
+
     await this.processFileExportQueue(
       this.urls,
       async url => {
         const cached = await getHtmlCache(url);
         if (!cached) {
-          console.warn(`文章(url: ${url} )的 html 还未下载，不能导出`);
+          const reason = `文章(url: ${url}) 的 HTML 缓存不存在，跳过`;
+          skippedReasons.push(reason);
+          console.warn(reason);
           return;
         }
 
@@ -1194,10 +1210,16 @@ export class Exporter extends BaseDownloader {
 
         const pdfBlob = await response.blob();
         await this.writeFile(filename + '.pdf', pdfBlob);
+        writtenCount.value++;
       },
       { concurrency: 2, progressEvent: 'export:write:progress' }
     );
     await sleep(100);
+
+    if (writtenCount.value === 0) {
+      const detail = skippedReasons[0] ? `首个跳过原因：${skippedReasons[0]}` : '未写入任何 PDF 文件';
+      throw new Error(`PDF 导出失败：没有可导出的文章。${detail}`);
+    }
   }
 
   private blobToDataUrl(blob: Blob): Promise<string> {
