@@ -75,3 +75,36 @@ Refactored timeout handling from Promise.race(timeout) to native setTimeout+Abor
 ### Next Steps
 
 - None - task complete
+
+
+## Session 3: Fix single-article export to Obsidian/Word/PDF
+
+**Date**: 2026-07-02
+**Task**: Fix single-article export to Obsidian/Word/PDF
+**Branch**: `master`
+
+### Summary
+
+Fixed three critical bugs in single-article export: (1) PDF export silently succeeded with zero files written, now throws error; (2) Word export crashed on missing htmlDocx library, now handles gracefully; (3) Row state not refreshed after fallback HTML download. Also fixed a bug where early-return in downloadHTMLTask skipped the downloadHTMLWithFallback path.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `33916d8` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
