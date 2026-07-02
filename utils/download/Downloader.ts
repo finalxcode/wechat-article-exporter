@@ -15,6 +15,7 @@ import type { ParsedCredential } from '~/types/credential';
 import type { Preferences } from '~/types/preferences';
 import { downloadArticleHTMLWithProxyPool } from '~/utils/download/article-html-fallback';
 import { BaseDownloader } from '~/utils/download/BaseDownloader';
+import { downloadArticleHTMLFromServer } from '~/utils/download/server-article-fetch';
 import type { DownloaderStatus, DownloadOptions } from './types';
 
 type DownloadType = 'html' | 'metadata' | 'comments' | 'fakeid';
@@ -199,6 +200,67 @@ export class Downloader extends BaseDownloader {
     this.failed.add(url);
   }
 
+  private async cacheDownloadedHTML(url: string, title: string, fakeid: string, html: string): Promise<void> {
+    const blob = new Blob([html], { type: 'text/html' });
+    const [, commentID] = validateHTMLContent(html);
+    let resolvedFakeid = fakeid;
+    try {
+      const cgiData = await parseCgiDataNew(html);
+      resolvedFakeid = cgiData?.bizuin || fakeid;
+    } catch {
+      // 解析失败时使用传入的 fakeid
+    }
+
+    await updateHtmlCache({
+      fakeid: resolvedFakeid,
+      url,
+      title,
+      file: blob,
+      commentID,
+    });
+  }
+
+  private getArticleCredentialCookie(fakeid: string, withCredential: boolean): string {
+    if (!withCredential) {
+      return '';
+    }
+
+    const targetCredential = credentials.value.find(item => item.biz === fakeid && item.valid);
+    if (!targetCredential) {
+      return '';
+    }
+
+    return `pass_ticket=${targetCredential.pass_ticket};wap_sid2=${targetCredential.wap_sid2}`;
+  }
+
+  private async downloadHTMLFromServer(
+    url: string,
+    title: string,
+    fakeid: string,
+    withCredential: boolean
+  ): Promise<boolean> {
+    const cookie = this.getArticleCredentialCookie(fakeid, withCredential);
+    const result = await downloadArticleHTMLFromServer(url, cookie, this.options.timeout);
+
+    if (result.status === 'Deleted') {
+      console.warn(`文章(url: ${url} )已被删除`);
+      this.emit('download:deleted', url);
+      this.pending.delete(url);
+      this.deleted.add(url);
+      return true;
+    }
+
+    if (result.status === 'Success' && result.html) {
+      await this.cacheDownloadedHTML(url, title, result.resolvedFakeid || fakeid, result.html);
+      this.pending.delete(url);
+      this.completed.add(url);
+      return true;
+    }
+
+    console.warn(`文章(url: ${url} )服务端直连下载异常: ${result.errorMessage || result.status}`);
+    return false;
+  }
+
   // 下载 HTML 任务
   private async downloadHTMLTask(url: string): Promise<void> {
     this.pending.add(url);
@@ -224,6 +286,15 @@ export class Downloader extends BaseDownloader {
     // 付费文章需要使用 credential 来获取完整内容
     const withCredential = article.is_pay_subscribe === 1;
 
+    try {
+      const handled = await this.downloadHTMLFromServer(url, article.title, article.fakeid, withCredential);
+      if (handled) {
+        return;
+      }
+    } catch (error) {
+      console.warn(`文章(url: ${url} )服务端直连下载失败:`, error);
+    }
+
     for (let attempt = 0; attempt < this.options.maxRetries; attempt++) {
       const proxy = this.proxyManager.getBestProxy();
 
@@ -232,22 +303,8 @@ export class Downloader extends BaseDownloader {
         const html = await blob.text();
         const [status, commentID] = validateHTMLContent(html);
         if (status === 'Success') {
-          // 从 HTML 中解析真实 fakeid，避免 SINGLE_ARTICLE_FAKEID 导致缓存 key 错误
-          let resolvedFakeid = article.fakeid;
-          try {
-            const cgiData = await parseCgiDataNew(html);
-            resolvedFakeid = cgiData?.bizuin || article.fakeid;
-          } catch {
-            // 解析失败时使用 article 中的 fakeid
-          }
           // 下载成功
-          await updateHtmlCache({
-            fakeid: resolvedFakeid,
-            url: url,
-            title: article.title,
-            file: blob,
-            commentID,
-          });
+          await this.cacheDownloadedHTML(url, article.title, article.fakeid, html);
           this.pending.delete(url);
           this.completed.add(url);
           this.proxyManager.recordSuccess(proxy);

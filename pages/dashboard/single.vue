@@ -33,6 +33,7 @@ import type { ParsedCredential } from '~/types/credential';
 import type { Preferences } from '~/types/preferences';
 import type { AppMsgExWithFakeID } from '~/types/types';
 import { downloadArticleHTMLWithProxyPool } from '~/utils/download/article-html-fallback';
+import { downloadArticleHTMLFromServer } from '~/utils/download/server-article-fetch';
 import type { ArticleMetadata } from '~/utils/download/types';
 import { createBooleanColumnFilterDef, createDateColumnFilterParams, createSetColumnFilterDef } from '~/utils/grid';
 
@@ -437,11 +438,21 @@ async function hydrateSingleArticleContent(row: SingleArticleRow): Promise<boole
   if (targetCredential) {
     headers.cookie = `pass_ticket=${targetCredential.pass_ticket};wap_sid2=${targetCredential.wap_sid2}`;
   }
-  const result = await downloadArticleHTMLWithProxyPool(row.link, row.title, true, {
-    proxies: privateProxyList.length > 0 ? privateProxyList : PUBLIC_PROXY_LIST,
-    headers,
-    authorization: (preferences.value as unknown as Preferences).privateProxyAuthorization || '',
-  });
+  let result;
+  try {
+    result = await downloadArticleHTMLFromServer(row.link, headers.cookie || '');
+  } catch (error) {
+    console.warn(`单篇文章(${row.title})服务端直连下载失败，尝试代理兜底:`, error);
+  }
+
+  if (!result || (result.status !== 'Success' && result.status !== 'Deleted')) {
+    result = await downloadArticleHTMLWithProxyPool(row.link, row.title, true, {
+      proxies: privateProxyList.length > 0 ? privateProxyList : PUBLIC_PROXY_LIST,
+      headers,
+      authorization: (preferences.value as unknown as Preferences).privateProxyAuthorization || '',
+    });
+  }
+
   if (result.status === 'Deleted') {
     row.is_deleted = true;
     row._status = '已删除';
