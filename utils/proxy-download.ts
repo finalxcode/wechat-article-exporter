@@ -7,20 +7,14 @@ import { request } from '#shared/utils/request';
 export async function downloadAssetWithProxy<T extends Blob | string>(
   url: string,
   proxy: string | undefined,
-  withCredential = false,
+  _withCredential = false,
   timeout = 30,
   requestHeaders: Record<string, string> = {},
   authorization = ''
 ) {
+  // Caller must provide headers (including cookie from auto-detect-credentials).
+  // We deliberately avoid reading legacy localStorage('credentials') here.
   const headers: Record<string, string> = { ...requestHeaders };
-  if (withCredential) {
-    try {
-      const credentials = JSON.parse(window.localStorage.getItem('credentials')!);
-      if (!headers.cookie) {
-        headers.cookie = `pass_ticket=${credentials.pass_ticket};wap_sid2=${credentials.wap_sid2}`;
-      }
-    } catch (e) {}
-  }
 
   let targetURL = proxy
     ? `${proxy}?url=${encodeURIComponent(url)}&headers=${encodeURIComponent(JSON.stringify(headers))}&authorization=${authorization}`

@@ -149,11 +149,63 @@ await updateHtmlCache({ fakeid: 'SINGLE_ARTICLE_FAKEID', url, title, file, comme
 ### Mistake 3: Relying on localStorage for single-article credentials
 
 ```typescript
-// WRONG — single article hydration uses preferences.privateProxyList + credentials localStorage key
-// NOT legacy localStorage keys like 'wechat-proxy' or 'credentials'
+// WRONG — reads legacy localStorage('credentials') which is not part of the settings UI contract
+const credentials = JSON.parse(window.localStorage.getItem('credentials')!);
 ```
 
+**CORRECT** — use the `auto-detect-credentials:credentials` localStorage key (from `useLocalStorage`) and `preferences.privateProxyList` from the settings UI:
+
+```typescript
+// ✅ In Downloader.downloadHTMLWithFallback():
+const credentials = useLocalStorage<ParsedCredential[]>('auto-detect-credentials:credentials', []);
+const targetCredential = credentials.value.find(item => item.biz === fakeid && item.valid);
+if (targetCredential) {
+  headers.cookie = `pass_ticket=${targetCredential.pass_ticket};wap_sid2=${targetCredential.wap_sid2}`;
+}
+const privateProxyList = preferences.value.privateProxyList;
+```
+
+> **Gotcha:** `utils/proxy-download.ts` and `utils/pool.ts` must NOT read legacy `localStorage('credentials')` or `localStorage('wechat-proxy')`. The `downloadAssetWithProxy()` function accepts headers via `requestHeaders` parameter — the caller is responsible for populating `headers.cookie`. The `pool.downloads()` function accepts `proxyUrls` parameter — the caller must pass `preferences.privateProxyList`.
+
 ---
+
+### Convention: Timeout Handling with AbortController
+
+Native `setTimeout` + `AbortController.signal` replaces the `timeout()` helper pattern:
+
+```typescript
+// ✅ Preferred
+const abortController = new AbortController();
+const timeoutId = setTimeout(() => abortController.abort(), this.options.timeout);
+try {
+  const response = await fetch(url, { signal: abortController.signal });
+  clearTimeout(timeoutId);
+  // ...
+} catch (error) {
+  clearTimeout(timeoutId);
+  if ((error as Error).name === 'AbortError') {
+    throw new Error('operation timeout');
+  }
+  throw error;
+}
+```
+
+> **Why:** `Promise.race([fetch(...), timeout(ms)])` loses the actual error — you can't distinguish a timeout from a network error. Using `AbortController` preserves the real error and handles timeouts cleanly.
+
+---
+
+### Convention: ProxyManager Concurrency Control
+
+`ProxyManager` tracks busy proxies via a `busyProxies: Set<string>` to prevent proxy reuse during concurrent downloads:
+
+```typescript
+// In getBestProxy():
+this.busyProxies.add(bestProxy);
+// In recordSuccess() / recordFailure():
+this.busyProxies.delete(proxy);
+```
+
+> **Why:** Without this, the same proxy can be selected for multiple concurrent requests, causing race conditions and increasing the chance of triggering WeChat's rate limiting.
 
 ## Design Decisions
 
