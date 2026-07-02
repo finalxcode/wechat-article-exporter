@@ -6,6 +6,7 @@ export class ProxyManager {
   private readonly proxyStatus: Map<string, ProxyStatus>;
   private readonly cooldownPeriod: number;
   private readonly maxFailures: number;
+  private readonly busyProxies: Set<string>;
 
   constructor(
     proxies: string[],
@@ -18,6 +19,7 @@ export class ProxyManager {
 
     this.proxies = [...proxies];
     this.proxyStatus = new Map();
+    this.busyProxies = new Set();
     this.cooldownPeriod = cooldownPeriod;
     this.maxFailures = maxFailures;
     this.initProxyStatus();
@@ -40,7 +42,10 @@ export class ProxyManager {
   public getBestProxy(): string {
     const now = Date.now();
     const availableProxies = Array.from(this.proxyStatus.entries())
-      .filter(([_, status]) => !status.cooldown || now - status.lastUsed >= this.cooldownPeriod)
+      .filter(([proxy, status]) => {
+        if (this.busyProxies.has(proxy)) return false;
+        return !status.cooldown || now - status.lastUsed >= this.cooldownPeriod;
+      })
       .sort((a, b) => {
         if (a[1].failures !== b[1].failures) {
           return a[1].failures - b[1].failures;
@@ -55,6 +60,7 @@ export class ProxyManager {
     const [bestProxy, status] = availableProxies[0];
     status.lastUsed = now;
     status.totalUse++;
+    this.busyProxies.add(bestProxy);
     return bestProxy;
   }
 
@@ -72,11 +78,13 @@ export class ProxyManager {
       totalUse: status.totalUse + 1,
     });
 
+    this.busyProxies.add(oldestProxy);
     return oldestProxy;
   }
 
   // 记录代理失败
   public recordFailure(proxy: string): void {
+    this.busyProxies.delete(proxy);
     const status = this.proxyStatus.get(proxy);
     if (!status) return;
 
@@ -89,6 +97,7 @@ export class ProxyManager {
 
   // 记录代理成功
   public recordSuccess(proxy: string): void {
+    this.busyProxies.delete(proxy);
     const status = this.proxyStatus.get(proxy);
     if (!status) return;
 

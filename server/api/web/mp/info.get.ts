@@ -25,22 +25,57 @@ export default defineEventHandler(async event => {
     },
   }).then(resp => resp.text());
 
-  // 提取昵称
+  // 从 cgi-bin/home 页面 HTML 中提取 nick_name 和 head_img
+  const result = extractAccountInfoFromHtml(html);
+
+  return {
+    nick_name: result.nick_name,
+    head_img: result.head_img,
+  };
+});
+
+/**
+ * 从 cgi-bin/home 页面 HTML 中提取公众号昵称和头像
+ *
+ * 页面中用户信息以 JavaScript 变量形式嵌入，例如：
+ *   wx.cgiData.nick_name = "xxx";
+ *   wx.cgiData.head_img = "xxx";
+ * 或 JSON 格式：
+ *   "nick_name":"xxx","head_img":"xxx"
+ */
+function extractAccountInfoFromHtml(html: string): { nick_name: string; head_img: string } {
   let nick_name = '';
-  const nicknameMatchResult = html.match(/wx\.cgiData\.nick_name\s*?=\s*?"(?<nick_name>[^"]+)"/);
-  if (nicknameMatchResult && nicknameMatchResult.groups && nicknameMatchResult.groups.nick_name) {
-    nick_name = nicknameMatchResult.groups.nick_name;
+  let head_img = '';
+
+  // 尝试匹配 wx.cgiData.nick_name = "xxx"; 格式
+  const wxNickMatch = html.match(/wx\.cgiData\.nick_name\s*=\s*"([^"]+)"/);
+  if (wxNickMatch) {
+    nick_name = wxNickMatch[1];
   }
 
-  // 提取头像
-  let head_img = '';
-  const headImgMatchResult = html.match(/wx\.cgiData\.head_img\s*?=\s*?"(?<head_img>[^"]+)"/);
-  if (headImgMatchResult && headImgMatchResult.groups && headImgMatchResult.groups.head_img) {
-    head_img = headImgMatchResult.groups.head_img;
+  // 尝试匹配 wx.cgiData.head_img = "xxx"; 格式
+  const wxHeadMatch = html.match(/wx\.cgiData\.head_img\s*=\s*"([^"]+)"/);
+  if (wxHeadMatch) {
+    head_img = wxHeadMatch[1];
+  }
+
+  // 降级：尝试匹配 JSON 格式中的字段
+  if (!nick_name) {
+    const nickMatch = html.match(/"nick_name"\s*:\s*"([^"]+)"/);
+    if (nickMatch) {
+      nick_name = nickMatch[1];
+    }
+  }
+
+  if (!head_img) {
+    const headMatch = html.match(/"(?:head_img|round_head_img|avatar)"\s*:\s*"([^"]+)"/);
+    if (headMatch) {
+      head_img = headMatch[1];
+    }
   }
 
   return {
     nick_name: nick_name,
     head_img: head_img,
   };
-});
+}

@@ -1,5 +1,5 @@
 import { useLocalStorage } from '@vueuse/core';
-import { throwException, timeout } from '#shared/utils/helpers';
+import { throwException } from '#shared/utils/helpers';
 import { parseCgiDataNew, validateHTMLContent } from '#shared/utils/html';
 import usePreferences from '~/composables/usePreferences';
 import { PUBLIC_PROXY_LIST } from '~/config/public-proxy';
@@ -559,19 +559,29 @@ export class Downloader extends BaseDownloader {
         headers.Cookie = targetCredential.cookie;
       }
       const proxyUrl = `${proxy}?url=${encodeURIComponent(url)}&headers=${encodeURIComponent(JSON.stringify(headers))}&authorization=${Authorization}`;
-      const response = (await Promise.race([
-        fetch(proxyUrl, {
+
+      const timeoutId = setTimeout(() => abortController.abort(), this.options.timeout);
+
+      try {
+        const response = await fetch(proxyUrl, {
           signal: abortController.signal,
           referrerPolicy: 'unsafe-url',
-        }),
-        timeout(this.options.timeout),
-      ])) as Response;
+        });
 
-      if (!response || !response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        clearTimeout(timeoutId);
+
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        return response.json();
+      } catch (error) {
+        clearTimeout(timeoutId);
+        if ((error as Error).name === 'AbortError') {
+          throw new Error('operation timeout');
+        }
+        throw error;
       }
-
-      return response.json();
     } finally {
       this.abortControllers.delete(commentID);
     }
@@ -608,19 +618,29 @@ export class Downloader extends BaseDownloader {
         headers.Cookie = targetCredential.cookie;
       }
       const proxyUrl = `${proxy}?url=${encodeURIComponent(url)}&headers=${encodeURIComponent(JSON.stringify(headers))}&authorization=${Authorization}`;
-      const response = (await Promise.race([
-        fetch(proxyUrl, {
+
+      const timeoutId = setTimeout(() => abortController.abort(), this.options.timeout);
+
+      try {
+        const response = await fetch(proxyUrl, {
           signal: abortController.signal,
           referrerPolicy: 'unsafe-url',
-        }),
-        timeout(this.options.timeout),
-      ])) as Response;
+        });
 
-      if (!response || !response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        clearTimeout(timeoutId);
+
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        return response.json();
+      } catch (error) {
+        clearTimeout(timeoutId);
+        if ((error as Error).name === 'AbortError') {
+          throw new Error('operation timeout');
+        }
+        throw error;
       }
-
-      return response.json();
     } finally {
       this.abortControllers.delete(commentID);
     }

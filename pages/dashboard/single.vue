@@ -22,8 +22,8 @@ import GridLoading from '~/components/grid/Loading.vue';
 import GridNoRows from '~/components/grid/NoRows.vue';
 import PreviewArticle from '~/components/preview/Article.vue';
 import toastFactory from '~/composables/toast';
-import { PUBLIC_PROXY_LIST } from '~/config/public-proxy';
 import { websiteName } from '~/config';
+import { PUBLIC_PROXY_LIST } from '~/config/public-proxy';
 import { createSharedGridOptions } from '~/config/shared-grid-options';
 import { articleDeleted, SINGLE_ARTICLE_FAKEID, updateArticleFakeid, updateArticleStatus } from '~/store/v2/article';
 import { db } from '~/store/v2/db';
@@ -395,7 +395,10 @@ function updateRowFromCgiData(row: SingleArticleRow, cgiData: any) {
   const fakeid = cgiData?.bizuin || cgiData?.biz || row.fakeid;
   const appmsgid = parseNumeric(cgiData?.mid || cgiData?.appmsgid, row.appmsgid);
   const itemidx = parseNumeric(cgiData?.idx || cgiData?.itemidx, row.itemidx || 1);
-  const createTime = parseCgiTime(cgiData?.ori_create_time || cgiData?.create_time || cgiData?.ct, row.create_time || now);
+  const createTime = parseCgiTime(
+    cgiData?.ori_create_time || cgiData?.create_time || cgiData?.ct,
+    row.create_time || now
+  );
   const updateTime = parseCgiTime(
     cgiData?.update_time || cgiData?.ori_create_time || cgiData?.create_time || cgiData?.ct,
     row.update_time || createTime

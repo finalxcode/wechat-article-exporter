@@ -1,5 +1,4 @@
 import { useLocalStorage } from '@vueuse/core';
-import { sleep, timeout } from '#shared/utils/helpers';
 import usePreferences from '~/composables/usePreferences';
 import { PUBLIC_PROXY_LIST } from '~/config/public-proxy';
 import type { ParsedCredential } from '~/types/credential';
@@ -129,21 +128,17 @@ export class BaseDownloader {
   }
 
   // 代理下载失败时的处理逻辑
-  protected async handleDownloadFailure(proxy: string, url: string, attempt: number, error: any): Promise<void> {
+  protected handleDownloadFailure(proxy: string, url: string, attempt: number, error: any): void {
     this.proxyManager.recordFailure(proxy);
     console.warn(`Attempt ${attempt + 1} failed for ${url} using ${proxy}:`, error);
-
-    if (attempt < this.options.maxRetries - 1) {
-      const delay = Math.pow(2, attempt);
-      console.warn('下载失败，延迟', delay, '秒后重试');
-      await sleep(1000 * delay);
-    }
   }
 
   // 下载
   protected async download(fakeid: string, url: string, proxy: string, withCredential = false): Promise<Blob> {
     const abortController = new AbortController();
     this.abortControllers.set(url, abortController);
+
+    const timeoutId = setTimeout(() => abortController.abort(), this.options.timeout);
 
     try {
       const headers: Record<string, string> = {};
@@ -158,19 +153,24 @@ export class BaseDownloader {
 
       const Authorization = (preferences.value as Preferences).privateProxyAuthorization || '';
       const proxyUrl = `${proxy}?url=${encodeURIComponent(url)}&headers=${encodeURIComponent(JSON.stringify(headers))}&authorization=${Authorization}`;
-      const response = (await Promise.race([
-        fetch(proxyUrl, {
-          signal: abortController.signal,
-          referrerPolicy: 'unsafe-url',
-        }),
-        timeout(this.options.timeout),
-      ])) as Response;
+      const response = await fetch(proxyUrl, {
+        signal: abortController.signal,
+        referrerPolicy: 'unsafe-url',
+      });
 
-      if (!response || !response.ok) {
+      clearTimeout(timeoutId);
+
+      if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
 
       return response.blob();
+    } catch (error) {
+      clearTimeout(timeoutId);
+      if ((error as Error).name === 'AbortError') {
+        throw new Error('operation timeout');
+      }
+      throw error;
     } finally {
       this.abortControllers.delete(url);
     }

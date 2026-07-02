@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import { H3Event, parseCookies } from 'h3';
+import { getRequestProtocol, H3Event, parseCookies } from 'h3';
 import { v4 as uuidv4 } from 'uuid';
 import { isDev, USER_AGENT } from '~/config';
 import { RequestOptions } from '~/server/types';
@@ -92,11 +92,12 @@ export async function proxyMpRequest(options: RequestOptions) {
       }
       console.log('cookie 写入成功');
 
+      const secure = isSecureRequest(options.event) ? 'Secure;' : '';
       setCookies = [
-        `auth-key=${authKey}; Path=/; Expires=${dayjs().add(4, 'days').toString()}; Secure; HttpOnly`,
+        `auth-key=${authKey}; Path=/; Expires=${dayjs().add(4, 'days').toString()}; ${secure} HttpOnly`,
 
         // 登录成功后，删除浏览器的 uuid cookie
-        `uuid=EXPIRED; Path=/; Expires=${dayjs().subtract(1, 'days').toString()}; Secure; HttpOnly`,
+        `uuid=EXPIRED; Path=/; Expires=${dayjs().subtract(1, 'days').toString()}; ${secure} HttpOnly`,
       ];
     } catch (error) {
       console.error('action(login) failed:', error);
@@ -151,6 +152,10 @@ export function getAuthKeyFromRequest(event: H3Event): string {
   }
 
   return authKey;
+}
+
+function isSecureRequest(event: H3Event): boolean {
+  return getRequestProtocol(event) === 'https';
 }
 
 // function updateCookies(event: H3Event, cookies: string[]): void {
