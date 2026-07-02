@@ -41,3 +41,37 @@ Implemented Obsidian Wiki export format with full resource pipeline, improved do
 ### Next Steps
 
 - None - task complete
+
+
+## Session 2: Fix Obsidian Wiki export — timeout refactor + legacy localStorage removal
+
+**Date**: 2026-07-02
+**Task**: Fix Obsidian Wiki export — timeout refactor + legacy localStorage removal
+**Branch**: `master`
+
+### Summary
+
+Refactored timeout handling from Promise.race(timeout) to native setTimeout+AbortController. Added busyProxies concurrency control to ProxyManager. Removed legacy localStorage('credentials') read from proxy-download.ts. Updated article-store.md spec with credential/timeout/concurrency conventions. Build passes, quality check clean.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `cff1722` | (see git log) |
+| `fc43a2d` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
