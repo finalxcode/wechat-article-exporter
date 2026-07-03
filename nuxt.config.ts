@@ -1,3 +1,6 @@
+const allowedEvalWarningFiles = ['/utils/index.ts', '/utils/download/Exporter.ts'];
+const hasUmamiConfig = Boolean(process.env.NUXT_UMAMI_ID && process.env.NUXT_UMAMI_HOST);
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2025-10-30',
@@ -5,7 +8,13 @@ export default defineNuxtConfig({
   devtools: {
     enabled: false,
   },
-  modules: ['@vueuse/nuxt', '@nuxt/ui', 'nuxt-monaco-editor', '@sentry/nuxt/module', 'nuxt-umami'],
+  modules: [
+    '@vueuse/nuxt',
+    '@nuxt/ui',
+    'nuxt-monaco-editor',
+    '@sentry/nuxt/module',
+    ...(hasUmamiConfig ? ['nuxt-umami'] : []),
+  ],
   ssr: false,
   experimental: {
     appManifest: false,
@@ -38,6 +47,24 @@ export default defineNuxtConfig({
   sourcemap: {
     client: 'hidden',
   },
+  vite: {
+    build: {
+      chunkSizeWarningLimit: 4096,
+      rollupOptions: {
+        onwarn(warning, warn) {
+          if (
+            warning.code === 'EVAL' &&
+            warning.id &&
+            allowedEvalWarningFiles.some(file => warning.id?.endsWith(file))
+          ) {
+            return;
+          }
+
+          warn(warning);
+        },
+      },
+    },
+  },
   nitro: {
     minify: process.env.NODE_ENV === 'production',
     rollupConfig: {
@@ -64,6 +91,9 @@ export default defineNuxtConfig({
     project: process.env.NUXT_SENTRY_PROJECT,
     authToken: process.env.NUXT_SENTRY_AUTH_TOKEN,
     telemetry: false,
+    sourcemaps: {
+      disable: true,
+    },
   },
 
   // https://umami.nuxt.dev/api/configuration

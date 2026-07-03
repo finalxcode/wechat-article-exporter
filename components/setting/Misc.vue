@@ -12,17 +12,21 @@
       <div class="flex flex-col gap-3 sm:flex-row sm:gap-6">
         <div class="flex flex-col gap-3 flex-1">
           <div class="flex items-center gap-2">
-            <UCheckbox v-model="preferences.hideDeleted" name="hideDeleted" label="隐藏已删除文章" size="sm" />
+            <UCheckbox v-model="preferences.hideDeleted" name="hideDeleted" label="隐藏已删除文章" />
             <HelpTooltip text="是否在文章下载表格中显示已删除的文章。若勾选，则过滤掉已删除的文章。" />
           </div>
 
           <div class="flex items-center gap-2">
-            <UCheckbox v-model="preferences.downloadConfig.forceDownloadContent" name="forceDownloadContent" label="强制下载文章内容" size="sm" />
+            <UCheckbox v-model="preferences.downloadConfig.forceDownloadContent" name="forceDownloadContent" label="强制下载文章内容" />
             <HelpTooltip text="忽略已缓存内容，强制重新下载最新文章内容。" />
           </div>
 
           <div class="flex items-center gap-2">
-            <UCheckbox v-model="preferences.downloadConfig.metadataOverrideContent" name="metadataOverrideContent" label="抓取阅读量时覆盖文章内容" size="sm" />
+            <UCheckbox
+              v-model="preferences.downloadConfig.metadataOverrideContent"
+              name="metadataOverrideContent"
+              label="抓取阅读量时覆盖文章内容"
+            />
             <HelpTooltip text="抓取阅读量时同时下载文章内容并保存到缓存（会占用存储空间）。" />
           </div>
         </div>

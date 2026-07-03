@@ -730,7 +730,7 @@ export class Exporter extends BaseDownloader {
     await this.writeObsidianEntities(exportedEntries);
     await this.writeObsidianIndex(exportedEntries);
     await this.writeFile(
-      '.manifest.json',
+      'manifest.json',
       new Blob([JSON.stringify(manifest, null, 2)], {
         type: 'application/json;charset=utf-8',
       })
@@ -1646,7 +1646,7 @@ ${commentHTML}
 
   // 写入文件
   public async writeFile(path: string, file: Blob): Promise<void> {
-    const segment = path.split('/');
+    const segment = this.normalizeExportPath(path);
     const filename = segment[segment.length - 1];
     let directory = this.exportRootDirectoryHandle!;
     if (segment.length > 1) {
@@ -1663,6 +1663,32 @@ ${commentHTML}
     const writable = await fileHandle.createWritable();
     await writable.write(file);
     await writable.close();
+  }
+
+  private normalizeExportPath(path: string): string[] {
+    const segments = path
+      .split('/')
+      .map(segment => this.safeExportPathSegment(segment))
+      .filter(Boolean);
+
+    if (segments.length === 0) {
+      return ['未命名'];
+    }
+    return segments;
+  }
+
+  private safeExportPathSegment(segment: string): string {
+    const sanitized = (segment || '未命名')
+      .trim()
+      .replace(/[<>:"\\|?*\x00-\x1F]/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^[._\s]+|[\s.]+$/g, '')
+      .slice(0, 120);
+
+    if (!sanitized || sanitized === '.' || sanitized === '..') {
+      return '未命名';
+    }
+    return sanitized;
   }
 
   // 确定导出文件的目录名
@@ -1683,8 +1709,8 @@ ${commentHTML}
     }
 
     dirnameTpl = dirnameTpl.replace(/\$\{title}/g, filterInvalidFilenameChars(article.title));
-    dirnameTpl = dirnameTpl.replace(/\$\{aid}/g, article.aid);
-    dirnameTpl = dirnameTpl.replace(/\$\{author}/g, article.author_name);
+    dirnameTpl = dirnameTpl.replace(/\$\{aid}/g, filterInvalidFilenameChars(article.aid));
+    dirnameTpl = dirnameTpl.replace(/\$\{author}/g, filterInvalidFilenameChars(article.author_name));
     dirnameTpl = dirnameTpl.replace(/\$\{YYYY}/g, articleUpdateTime.format('YYYY'));
     dirnameTpl = dirnameTpl.replace(/\$\{MM}/g, articleUpdateTime.format('MM'));
     dirnameTpl = dirnameTpl.replace(/\$\{DD}/g, articleUpdateTime.format('DD'));

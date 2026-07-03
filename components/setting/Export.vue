@@ -60,26 +60,10 @@
 
       <!-- Checkboxes -->
       <div class="flex flex-col gap-2.5">
-        <UCheckbox
-          v-model="preferences.exportConfig.exportExcelIncludeContent"
-          label="导出 Excel 中包含文章内容"
-          size="sm"
-        />
-        <UCheckbox
-          v-model="preferences.exportConfig.exportJsonIncludeContent"
-          label="导出 JSON 中包含文章内容"
-          size="sm"
-        />
-        <UCheckbox
-          v-model="preferences.exportConfig.exportJsonIncludeComments"
-          label="导出 JSON 中包含留言数据"
-          size="sm"
-        />
-        <UCheckbox
-          v-model="preferences.exportConfig.exportHtmlIncludeComments"
-          label="导出 HTML 中包含留言数据"
-          size="sm"
-        />
+        <UCheckbox v-model="preferences.exportConfig.exportExcelIncludeContent" label="导出 Excel 中包含文章内容" />
+        <UCheckbox v-model="preferences.exportConfig.exportJsonIncludeContent" label="导出 JSON 中包含文章内容" />
+        <UCheckbox v-model="preferences.exportConfig.exportJsonIncludeComments" label="导出 JSON 中包含留言数据" />
+        <UCheckbox v-model="preferences.exportConfig.exportHtmlIncludeComments" label="导出 HTML 中包含留言数据" />
       </div>
 
       <!-- Markdown section -->
@@ -93,10 +77,7 @@
             <label class="text-sm text-slate-700 dark:text-slate-300 whitespace-nowrap">图片模式</label>
             <URadioGroup
               v-model="preferences.exportConfig.markdownImageMode"
-              options="[
-                { label: '本地文件', value: 'local-files' },
-                { label: 'Data URI 内嵌', value: 'data-uri' },
-              ]"
+              :options="markdownImageModeOptions"
               size="sm"
             />
           </div>
@@ -131,6 +112,11 @@ const sampleData: Record<string, string> = {
   HH: '10',
   mm: '30',
 };
+
+const markdownImageModeOptions = [
+  { label: '本地文件', value: 'local-files' },
+  { label: 'Data URI 内嵌', value: 'data-uri' },
+];
 
 const dirnamePreview = computed(() => {
   let result = preferences.value.exportConfig.dirname || '';
