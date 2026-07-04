@@ -25,6 +25,7 @@ type ExportType = 'excel' | 'json' | 'html' | 'txt' | 'markdown' | 'obsidian' | 
 type WikiExportEntry = {
   title: string;
   accountName: string;
+  publishDate: string;
   referencePath: string;
   sourcePath: string;
   tags: string[];
@@ -603,6 +604,12 @@ export class Exporter extends BaseDownloader {
           extra: {
             fakeid: cached.fakeid,
             aid: article.aid,
+            content_role: 'raw_source',
+            summary_status: 'not_applicable',
+            learning_status: 'source_only',
+            lifecycle: 'raw',
+            tier: 'source',
+            base_confidence: 1,
           },
         });
         await this.writeFile(
@@ -641,6 +648,7 @@ export class Exporter extends BaseDownloader {
         );
         const referenceMarkdown = referenceTurndownService.turndown(replaceUrlsInHtml(cleanHtml, referenceUrlMap));
         const referenceTags = ['wechat', 'reference'];
+        const initialSummary = cgiData?.digest || article.digest || '待 LLM Wiki 基于正文生成摘要。';
         const referenceFrontmatter = this.buildObsidianFrontmatter({
           title: cgiData?.title || cached.title || article.title,
           category: 'references',
@@ -661,7 +669,11 @@ export class Exporter extends BaseDownloader {
             comment_num: metadata?.commentNum,
             base_confidence: 0.55,
             lifecycle: 'draft',
-            tier: 'supporting',
+            tier: 'learning-note',
+            content_role: 'llm_reference',
+            summary_status: 'pending',
+            learning_status: 'unread',
+            needs_llm_summary: true,
           },
         });
         const referenceBody = [
@@ -671,18 +683,41 @@ export class Exporter extends BaseDownloader {
           `> 公众号：[[entities/${safeAccountName}|${accountName}]]`,
           `> 原文：[微信文章](${url})`,
           `> 原始文档：[[${sourceMarkdownPath}|article.md]]`,
+          `> 原始 HTML：[[${sourceHtmlPath}|article.html]]`,
+          `> 元数据：[[${sourceDir}/metadata.json|metadata.json]]`,
+          `> 留言：[[${sourceDir}/comments.json|comments.json]]`,
           '',
           '## 摘要',
           '',
-          cgiData?.digest || article.digest || '待提炼。',
+          initialSummary,
+          '',
+          '> LLM Wiki: 请将本节改写为 3-5 句学习摘要，保留作者主张、适用场景和关键结论。',
+          '',
+          '## 核心观点',
+          '',
+          '- 待 LLM Wiki 从正文提炼。',
+          '',
+          '## 概念解释',
+          '',
+          '- 待 LLM Wiki 提取文中重要概念、术语和背景知识。',
+          '',
+          '## 行动建议',
+          '',
+          '- 待 LLM Wiki 总结可实践的方法、步骤或判断标准。',
+          '',
+          '## 复习问题',
+          '',
+          '- 这篇文章最重要的观点是什么？',
+          '- 作者用什么证据或案例支持这个观点？',
+          '- 我可以把这篇文章的方法应用到哪个真实场景？',
+          '',
+          '## 相关主题',
+          '',
+          '- 待 LLM Wiki 根据正文补充主题标签或关联文章。',
           '',
           '## 正文',
           '',
           referenceMarkdown,
-          '',
-          '## 关键观点',
-          '',
-          '- 待 LLM 提炼。',
           '',
           '## Open Questions',
           '',
@@ -700,6 +735,7 @@ export class Exporter extends BaseDownloader {
         exportedEntries.push({
           title: cgiData?.title || cached.title || article.title,
           accountName,
+          publishDate,
           referencePath,
           sourcePath: sourceMarkdownPath,
           tags: referenceTags,
@@ -715,6 +751,10 @@ export class Exporter extends BaseDownloader {
           aid: article.aid,
           content_hash: this.stringHash(html),
           ingested_at: new Date().toISOString(),
+          summary_status: 'pending',
+          learning_status: 'unread',
+          lifecycle: 'draft',
+          tier: 'learning-note',
           pages_created: [sourceMarkdownPath, referencePath, entityPath],
           pages_updated: [],
         };
@@ -1055,21 +1095,46 @@ export class Exporter extends BaseDownloader {
         accountName,
         publishDate: dayjs().format('YYYY-MM-DD'),
         tags: ['wechat', 'account'],
-        summary: `${accountName} 的微信公众号文章来源页。`,
+        summary: `${accountName} 的微信公众号学习主页。`,
         extra: {
           lifecycle: 'draft',
-          tier: 'supporting',
+          tier: 'index',
           base_confidence: 0.55,
+          content_role: 'account_hub',
+          summary_status: 'pending',
+          learning_status: 'active',
+          article_count: accountEntries.length,
         },
       }).replace('original_url: ""\n', '');
+      const sortedEntries = accountEntries.sort((a, b) => b.referencePath.localeCompare(a.referencePath));
       const body = [
         `# ${accountName}`,
         '',
-        '## 文章',
+        '> [!info] 公众号学习主页',
+        `> 用于跟踪 ${accountName} 的文章、主题和可复习问题。`,
         '',
-        ...accountEntries
-          .sort((a, b) => a.referencePath.localeCompare(b.referencePath))
-          .map(entry => `- [[${entry.referencePath.replace(/\.md$/, '')}|${entry.title}]]`),
+        '## 学习目标',
+        '',
+        '- 待 LLM Wiki 根据该公众号的文章主题生成长期学习目标。',
+        '',
+        '## 作者/公众号画像',
+        '',
+        '- 待 LLM Wiki 根据文章集合总结作者关注领域、常用论证方式和核心立场。',
+        '',
+        '## 文章列表',
+        '',
+        ...sortedEntries.map(entry => {
+          const referenceLink = entry.referencePath.replace(/\.md$/, '');
+          return `- ${entry.publishDate} [[${referenceLink}|${entry.title}]]`;
+        }),
+        '',
+        '## 主题脉络',
+        '',
+        '- 待 LLM Wiki 聚合同一公众号文章后提炼主题演进。',
+        '',
+        '## 复习队列',
+        '',
+        '- 待 LLM Wiki 从文章列表中挑选需要二次复习的文章。',
       ].join('\n');
       await this.writeFile(
         `entities/${safeAccountName}.md`,
@@ -1079,20 +1144,62 @@ export class Exporter extends BaseDownloader {
   }
 
   private async writeObsidianIndex(entries: WikiExportEntry[]): Promise<void> {
-    const lines = ['# Wiki Index', '', '## WeChat References', ''];
-    for (const entry of entries.sort((a, b) => a.referencePath.localeCompare(b.referencePath))) {
+    const frontmatter = this.buildObsidianFrontmatter({
+      title: 'LLM Wiki Index',
+      category: 'indexes',
+      sourceType: 'wechat_export',
+      sourceUrl: '',
+      accountName: 'wechat-export',
+      publishDate: dayjs().format('YYYY-MM-DD'),
+      tags: ['wechat', 'llm-wiki', 'index'],
+      summary: '微信公众号文章学习索引。',
+      extra: {
+        lifecycle: 'draft',
+        tier: 'index',
+        base_confidence: 0.55,
+        content_role: 'wiki_index',
+        summary_status: 'pending',
+        learning_status: 'active',
+        article_count: entries.length,
+      },
+    }).replace('original_url: ""\n', '');
+    const lines = [
+      '# LLM Wiki Index',
+      '',
+      '> [!info] 学习入口',
+      '> 这里汇总本次导出的公众号文章 reference、公众号主页和后续可由 LLM Wiki 生成的主题综述。',
+      '',
+      '## WeChat References',
+      '',
+    ];
+    for (const entry of entries.sort((a, b) => b.referencePath.localeCompare(a.referencePath))) {
       const tags = entry.tags.map(tag => `#${this.normalizeObsidianTag(tag)}`).join(' ');
-      lines.push(`- [[${entry.referencePath.replace(/\.md$/, '')}|${entry.title}]] — ${entry.accountName} ( ${tags})`);
+      const referenceLink = entry.referencePath.replace(/\.md$/, '');
+      lines.push(`- ${entry.publishDate} [[${referenceLink}|${entry.title}]] - ${entry.accountName} (${tags})`);
     }
 
-    lines.push('', '## Entities', '');
+    lines.push('', '## Account Hubs', '');
     const accounts = [...new Set(entries.map(entry => entry.accountName))].sort((a, b) => a.localeCompare(b));
     for (const accountName of accounts) {
       const safeAccountName = this.safeObsidianPathSegment(accountName);
-      lines.push(`- [[entities/${safeAccountName}|${accountName}]] — 微信公众号 ( #wechat #account)`);
+      lines.push(`- [[entities/${safeAccountName}|${accountName}]] - 微信公众号 (#wechat #account)`);
     }
 
-    await this.writeFile('index.md', new Blob([lines.join('\n') + '\n'], { type: 'text/markdown;charset=utf-8' }));
+    lines.push(
+      '',
+      '## Topic Reviews',
+      '',
+      '- 待 LLM Wiki 根据 references 生成跨文章主题综述。',
+      '',
+      '## Study Queue',
+      '',
+      '- 待 LLM Wiki 根据 `learning_status` 和 `summary_status` 生成复习计划。'
+    );
+
+    await this.writeFile(
+      'index.md',
+      new Blob([buildMarkdownFile(frontmatter, lines.join('\n'))], { type: 'text/markdown;charset=utf-8' })
+    );
   }
 
   private buildObsidianLog(exportedCount: number): string {

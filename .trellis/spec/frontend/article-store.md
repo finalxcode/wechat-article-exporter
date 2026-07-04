@@ -114,6 +114,68 @@ For content formats (obsidian/markdown/word/pdf/html/txt):
 | `parseCgiDataNew(html)` returns null | `console.warn` + skip |
 | All articles skipped | `throw Error("Obsidian Wiki 导出失败：没有可导出的文章")` |
 
+### Obsidian / LLM Wiki Artifact Contract
+
+The `obsidian` export is the LLM Wiki ingestion format. It must preserve raw
+source material and create learning-oriented reference pages without calling an
+LLM inside the app.
+
+Required files per exported article:
+
+| Path | Purpose |
+|------|---------|
+| `sources/wechat/<account>/<slug>/article.md` | Raw source Markdown with `content_role: raw_source` |
+| `sources/wechat/<account>/<slug>/article.html` | Original cached HTML |
+| `sources/wechat/<account>/<slug>/metadata.json` | Article, metadata, and serializable `cgiDataNew` |
+| `sources/wechat/<account>/<slug>/comments.json` | Cached comments, or an empty array |
+| `references/wechat/<account>/<slug>.md` | LLM Wiki learning note |
+| `entities/<account>.md` | Account learning hub |
+| `index.md` | Root LLM Wiki index |
+| `manifest.json` | Machine-readable ingest manifest |
+| `log.md` | Export log |
+
+Reference pages must include these Markdown sections so downstream LLM Wiki
+tools can fill them deterministically:
+
+```
+## 摘要
+## 核心观点
+## 概念解释
+## 行动建议
+## 复习问题
+## 相关主题
+## 正文
+## Open Questions
+## Sources
+```
+
+Reference frontmatter must include learning state fields:
+
+```yaml
+content_role: llm_reference
+summary_status: pending
+learning_status: unread
+needs_llm_summary: true
+lifecycle: draft
+tier: learning-note
+base_confidence: 0.55
+```
+
+Source pages should not pretend that summaries exist. Use:
+
+```yaml
+content_role: raw_source
+summary_status: not_applicable
+learning_status: source_only
+lifecycle: raw
+tier: source
+base_confidence: 1
+```
+
+Account hubs and the root index should include frontmatter and learning-oriented
+sections instead of being plain lists. They are navigation pages for LLM Wiki,
+not source records.
+
 ### exportWordFiles() — Same pattern
 
 | Condition | Behavior |
