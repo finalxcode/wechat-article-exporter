@@ -108,3 +108,36 @@ Fixed three critical bugs in single-article export: (1) PDF export silently succ
 ### Next Steps
 
 - None - task complete
+
+
+## Session 4: LLM Wiki export
+
+**Date**: 2026-07-04
+**Task**: LLM Wiki export
+**Branch**: `master`
+
+### Summary
+
+Improved Obsidian/LLM Wiki export artifacts with learning-ready reference sections, state metadata, account hubs, root index, and documented the artifact contract.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `b2e03fd` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
