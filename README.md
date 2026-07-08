@@ -38,6 +38,31 @@
 
 该工具的使用教程已移至 [文档站点](https://docs.mptext.top)。
 
+## :whale: Docker 私有化部署
+
+复制 Docker 环境变量示例并生成会话密钥：
+
+```bash
+cp .env.docker.example .env
+openssl rand -hex 32
+openssl rand -hex 32
+```
+
+将两个生成值分别填入 `.env` 的 `SESSION_SECRET` 和 `SESSION_ENCRYPTION_KEY`，同时修改 `MYSQL_PASSWORD` 和 `MYSQL_ROOT_PASSWORD`，然后启动：
+
+```bash
+docker compose up --build -d
+```
+
+Compose 会按顺序启动 MySQL、执行 SaaS 数据库迁移，再启动应用。应用默认访问地址是 `http://localhost:3000`，MySQL 可从宿主机通过 `127.0.0.1:13307` 调试。
+
+如果你不想使用默认 `.env` 文件名，也可以复制为 `.env.docker` 并显式加载：
+
+```bash
+cp .env.docker.example .env.docker
+docker compose --env-file .env.docker up --build -d
+```
+
 
 ## :dart: 特性
 

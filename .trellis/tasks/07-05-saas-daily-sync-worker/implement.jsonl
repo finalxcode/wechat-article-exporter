@@ -1,0 +1,5 @@
+{"file":"package.json","reason":"Added saas:sync:once worker command."}
+{"file":"server/saas/wechat/client.ts","reason":"Added server-only helpers for fetching first-page WeChat publish data and article HTML."}
+{"file":"server/saas/sync/archive.ts","reason":"Added core article archive service with duplicate detection, HTML validation, normalization, artifact writes, and content rows."}
+{"file":"server/saas/sync/service.ts","reason":"Added one-pass daily sync service using monitored accounts, encrypted WeChat sessions, sync_jobs ledger, duplicate skipping, and failure handling."}
+{"file":"server/saas/sync/run-once.ts","reason":"Added executable Node worker entrypoint with local noop validation mode when DATABASE_URL is absent."}

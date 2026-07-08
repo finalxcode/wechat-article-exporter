@@ -1,0 +1,12 @@
+{"file":"package.json","reason":"Added Drizzle/MySQL dependencies and SaaS database scripts."}
+{"file":"drizzle.config.ts","reason":"Added Drizzle migration configuration for the SaaS MySQL schema."}
+{"file":"nuxt.config.ts","reason":"Added server-only SaaS runtime config for database, session, encryption, and artifact storage values."}
+{"file":".env.example","reason":"Documented SaaS server-side environment variables."}
+{"file":"server/saas/db/schema.ts","reason":"Defined foundational SaaS ownership schema for users, sessions, WeChat sessions, monitored accounts, sync jobs, archived articles, content, enrichments, and exports."}
+{"file":"server/saas/db/client.ts","reason":"Added server-side MySQL/Drizzle connection helper."}
+{"file":"server/saas/db/migrate.ts","reason":"Added executable migration runner."}
+{"file":"server/saas/security/crypto.ts","reason":"Added AES-GCM encryption helper for sensitive WeChat payloads."}
+{"file":"server/saas/auth/session.ts","reason":"Added minimal first-party beta user and app session helpers."}
+{"file":"server/saas/wechat/session.ts","reason":"Added encrypted WeChat session persistence helpers."}
+{"file":"server/saas/quota/policy.ts","reason":"Added centralized server-side plan quota policy."}
+{"file":"server/saas/storage/artifacts.ts","reason":"Added local artifact storage helper with path traversal protection."}

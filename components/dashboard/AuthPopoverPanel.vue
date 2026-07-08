@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatSaasPlanLabel } from '~/utils/saas-plan';
+
 const { loggedIn, user, clear, openInPopup, session } = useUserSession();
 
 const open = defineModel<boolean>('open', { default: false });
@@ -64,7 +66,7 @@ const actions: Action[] = [
             variant="subtle"
             size="xs"
             class="px-2 font-mono font-bold"
-            >{{ user.plan }}</UBadge
+            >{{ formatSaasPlanLabel(user.plan) }}</UBadge
           >
         </h2>
         <div class="flex items-center gap-1.5">

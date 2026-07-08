@@ -10,8 +10,10 @@ import {
   updateMonitorAccountSync,
 } from '~/apis/saas-monitor';
 import GlobalSearchAccountDialog from '~/components/global/SearchAccountDialog.vue';
+import LoginModal from '~/components/modal/Login.vue';
 import { websiteName } from '~/config';
 import type { AccountInfo } from '~/types/types';
+import { formatSaasPlanLabel } from '~/utils/saas-plan';
 
 useHead({
   title: `SaaS 监控 | ${websiteName}`,
@@ -20,35 +22,14 @@ useHead({
 const toast = useToast();
 const searchAccountDialogRef = ref<typeof GlobalSearchAccountDialog | null>(null);
 const fileRef = ref<HTMLInputElement | null>(null);
+const modal = useModal();
+const loginAccount = useLoginAccount();
 const accounts = ref<MonitorAccount[]>([]);
 const usage = ref<MonitorUsage | null>(null);
 const loading = ref(false);
 const adding = ref(false);
 const importing = ref(false);
 const unauthenticated = ref(false);
-const loginEmail = ref('');
-const loggingIn = ref(false);
-const loginError = ref('');
-
-async function handleLogin() {
-  loginError.value = '';
-  if (!loginEmail.value.trim()) {
-    loginError.value = '请输入邮箱地址';
-    return;
-  }
-  loggingIn.value = true;
-  try {
-    await $fetch('/api/saas/auth/login', {
-      method: 'POST',
-      body: { email: loginEmail.value.trim() },
-    });
-    await refresh();
-  } catch (error: any) {
-    loginError.value = error?.statusMessage || error?.message || '登录失败，请重试';
-  } finally {
-    loggingIn.value = false;
-  }
-}
 
 async function handleLogout() {
   try {
@@ -70,12 +51,61 @@ const usagePercent = computed(() => {
   return Math.min(100, Math.round((usage.value.current / usage.value.limit) * 100));
 });
 
+function isSaasAuthError(error: any) {
+  return error?.statusCode === 401 || error?.status === 401;
+}
+
+function openWechatLogin() {
+  modal.open(LoginModal);
+}
+
+function promptWechatLogin() {
+  unauthenticated.value = true;
+  openWechatLogin();
+  toast.add({
+    title: '需要先扫码登录公众号',
+    description: '登录成功后会自动启用 hosted 监控账号。',
+  });
+}
+
+async function bootstrapSaasSessionFromWechat() {
+  if (!loginAccount.value) {
+    promptWechatLogin();
+    return false;
+  }
+
+  try {
+    await $fetch('/api/saas/auth/wechat', { method: 'POST' });
+    return true;
+  } catch (error: any) {
+    if (isSaasAuthError(error)) {
+      promptWechatLogin();
+      return false;
+    }
+
+    toast.add({
+      color: 'rose',
+      title: '建立 SaaS 监控会话失败',
+      description: error?.statusMessage || error?.message || '请检查 SaaS 数据库和会话密钥配置',
+    });
+    return false;
+  }
+}
+
+async function requireSaasSession() {
+  if (!unauthenticated.value && usage.value) return true;
+
+  if (!(await bootstrapSaasSessionFromWechat())) return false;
+  await refresh();
+  return !unauthenticated.value && !!usage.value;
+}
+
 function formatDate(value: string | null) {
   if (!value) return '未同步';
   return format(new Date(value), 'yyyy-MM-dd HH:mm');
 }
 
-async function refresh() {
+async function refresh(options: { promptLogin?: boolean } = {}) {
   loading.value = true;
   unauthenticated.value = false;
   try {
@@ -83,10 +113,15 @@ async function refresh() {
     accounts.value = data.accounts;
     usage.value = data.usage;
   } catch (error: any) {
-    if (error?.statusCode === 401 || error?.status === 401) {
+    if (isSaasAuthError(error)) {
       unauthenticated.value = true;
       accounts.value = [];
       usage.value = null;
+      if (options.promptLogin) {
+        if (await bootstrapSaasSessionFromWechat()) {
+          await refresh();
+        }
+      }
       return;
     }
     toast.add({
@@ -99,11 +134,14 @@ async function refresh() {
   }
 }
 
-function openSearch() {
+async function openSearch() {
+  if (!(await requireSaasSession())) return;
   searchAccountDialogRef.value?.open();
 }
 
 async function onSelectAccount(account: AccountInfo) {
+  if (!(await requireSaasSession())) return;
+
   adding.value = true;
   try {
     const result = await createMonitorAccount(account);
@@ -114,6 +152,11 @@ async function onSelectAccount(account: AccountInfo) {
       description: account.nickname,
     });
   } catch (error: any) {
+    if (isSaasAuthError(error)) {
+      unauthenticated.value = true;
+      accounts.value = [];
+      usage.value = null;
+    }
     toast.add({
       color: 'rose',
       title: '添加监控账号失败',
@@ -124,7 +167,8 @@ async function onSelectAccount(account: AccountInfo) {
   }
 }
 
-function openImport() {
+async function openImport() {
+  if (!(await requireSaasSession())) return;
   fileRef.value?.click();
 }
 
@@ -149,6 +193,11 @@ async function handleFileChange(event: Event) {
     });
     await refresh();
   } catch (error: any) {
+    if (isSaasAuthError(error)) {
+      unauthenticated.value = true;
+      accounts.value = [];
+      usage.value = null;
+    }
     toast.add({
       color: 'rose',
       title: '导入监控账号失败',
@@ -166,6 +215,11 @@ async function toggleSync(account: MonitorAccount, value: boolean) {
     await updateMonitorAccountSync(account.id, value);
   } catch (error: any) {
     account.syncEnabled = previous;
+    if (isSaasAuthError(error)) {
+      unauthenticated.value = true;
+      accounts.value = [];
+      usage.value = null;
+    }
     toast.add({
       color: 'rose',
       title: '更新同步状态失败',
@@ -184,6 +238,11 @@ async function removeAccount(account: MonitorAccount) {
       description: account.nickname,
     });
   } catch (error: any) {
+    if (isSaasAuthError(error)) {
+      unauthenticated.value = true;
+      accounts.value = [];
+      usage.value = null;
+    }
     toast.add({
       color: 'rose',
       title: '移除监控账号失败',
@@ -191,6 +250,15 @@ async function removeAccount(account: MonitorAccount) {
     });
   }
 }
+
+watch(
+  () => loginAccount.value?.expires,
+  value => {
+    if (value) {
+      void refresh();
+    }
+  }
+);
 
 onMounted(refresh);
 </script>
@@ -201,18 +269,39 @@ onMounted(refresh);
 
     <div class="flex h-full flex-col">
       <header class="flex flex-wrap items-center gap-2 border-b border-slate-200/80 px-4 py-3 dark:border-slate-800/80">
-        <UButton icon="i-lucide:user-plus" color="blue" variant="outline" size="sm" :loading="adding" @click="openSearch">
+        <UButton
+          icon="i-lucide:user-plus"
+          color="blue"
+          variant="outline"
+          size="sm"
+          :loading="adding"
+          @click="openSearch"
+        >
           添加监控
         </UButton>
-        <UButton icon="i-lucide:download" color="blue" variant="outline" size="sm" :loading="importing" @click="openImport">
+        <UButton
+          icon="i-lucide:download"
+          color="blue"
+          variant="outline"
+          size="sm"
+          :loading="importing"
+          @click="openImport"
+        >
           批量导入
-          <input ref="fileRef" type="file" accept=".json" class="hidden" @change="handleFileChange" />
         </UButton>
-        <UButton icon="i-lucide:refresh-cw" color="gray" variant="outline" size="sm" :loading="loading" @click="refresh">
+        <input ref="fileRef" type="file" accept=".json" class="hidden" @change="handleFileChange" />
+        <UButton
+          icon="i-lucide:refresh-cw"
+          color="gray"
+          variant="outline"
+          size="sm"
+          :loading="loading"
+          @click="refresh({ promptLogin: true })"
+        >
           刷新
         </UButton>
         <div class="hidden flex-1 items-center justify-end gap-3 lg:flex">
-          <span class="text-xs text-slate-500 dark:text-slate-400">套餐: {{ usage?.plan || '未登录' }}</span>
+          <span class="text-xs text-slate-500 dark:text-slate-400">套餐: {{ formatSaasPlanLabel(usage?.plan) }}</span>
           <div class="h-2 w-36 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
             <div class="h-full bg-blue-600 transition-all dark:bg-blue-400" :style="{ width: `${usagePercent}%` }" />
           </div>
@@ -224,23 +313,10 @@ onMounted(refresh);
         <div v-if="unauthenticated" class="border-b border-amber-200 bg-amber-50 px-4 py-4 text-sm dark:border-amber-900 dark:bg-amber-950/40">
           <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div class="text-amber-800 dark:text-amber-200">
-              <p class="font-medium">需要先登录 SaaS 账号后才能使用 hosted 监控。</p>
-              <p class="mt-1 text-xs opacity-80">当前页面不会读取本地 IndexedDB 账号数据。</p>
+              <p class="font-medium">需要先扫码登录公众号后才能使用 hosted 监控。</p>
+              <p class="mt-1 text-xs opacity-80">扫码登录会同时建立 SaaS 监控会话，当前页面不会读取本地 IndexedDB 账号数据。</p>
             </div>
-            <form class="flex shrink-0 items-center gap-2" @submit.prevent="handleLogin">
-              <UInput
-                v-model="loginEmail"
-                placeholder="your@email.com"
-                size="sm"
-                class="w-48"
-                :ui="{ base: 'grow-0 shrink-0' }"
-              />
-              <UButton size="sm" :loading="loggingIn" @click="handleLogin">
-                登录
-              </UButton>
-            </form>
           </div>
-          <p v-if="loginError" class="mt-2 text-xs text-rose-600 dark:text-rose-400">{{ loginError }}</p>
         </div>
 
         <div class="grid grid-cols-1 border-b border-slate-200/80 bg-slate-50/70 dark:border-slate-800/80 dark:bg-slate-900/40 sm:grid-cols-3">
@@ -254,7 +330,7 @@ onMounted(refresh);
           </div>
           <div class="px-4 py-3">
             <p class="text-xs text-slate-500 dark:text-slate-400">同步状态</p>
-            <p class="mt-1 text-sm text-slate-700 dark:text-slate-300">等待 daily sync worker</p>
+            <p class="mt-1 text-sm text-slate-700 dark:text-slate-300">等待每日同步任务</p>
           </div>
         </div>
 

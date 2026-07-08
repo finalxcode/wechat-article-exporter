@@ -1,0 +1,5 @@
+{"check":"yarn db:up","result":"passed","notes":"Started the mysql service successfully after moving host port to 13307."}
+{"check":"DATABASE_URL=mysql://wechat:wechat@127.0.0.1:13307/wechat_article_exporter yarn db:migrate","result":"passed","notes":"Drizzle migrations completed against local MySQL."}
+{"check":"docker compose exec -T mysql mysql -uwechat -pwechat wechat_article_exporter -e 'SHOW TABLES;'","result":"passed","notes":"Confirmed SaaS tables and __drizzle_migrations exist."}
+{"check":"DATABASE_URL=mysql://wechat:wechat@127.0.0.1:13307/wechat_article_exporter yarn saas:sync:once","result":"passed","notes":"Worker ran against empty local database and returned zero processed accounts."}
+{"check":"PUPPETEER_SKIP_DOWNLOAD=1 yarn build","result":"passed","notes":"Production build completed successfully."}

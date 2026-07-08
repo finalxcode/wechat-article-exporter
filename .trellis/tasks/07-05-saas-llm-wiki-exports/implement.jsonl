@@ -1,0 +1,7 @@
+{"file":"server/saas/exports/llm-wiki.ts","reason":"Added user-scoped on-demand LLM Wiki zip generation service with quota enforcement, knowledge_exports status updates, manifest generation, and artifact storage."}
+{"file":"server/api/saas/exports/index.get.ts","reason":"Added authenticated export job list API."}
+{"file":"server/api/saas/exports/index.post.ts","reason":"Added authenticated on-demand export creation API."}
+{"file":"server/api/saas/exports/[id]/download.get.ts","reason":"Added authenticated owning-user zip download API."}
+{"file":"apis/saas-exports.ts","reason":"Added client wrapper and types for SaaS export jobs."}
+{"file":"pages/dashboard/exports.vue","reason":"Added independent SaaS export UI for creating, listing, and downloading LLM Wiki packages."}
+{"file":"components/dashboard/NavMenus.vue","reason":"Added SaaS export navigation entry."}

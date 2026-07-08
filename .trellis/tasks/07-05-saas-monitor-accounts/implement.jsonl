@@ -1,0 +1,9 @@
+{"file":"server/saas/monitor/accounts.ts","reason":"Added user-scoped monitored account service with validation, import, duplicate handling, quota enforcement, update, and delete."}
+{"file":"server/api/saas/monitor/accounts/index.get.ts","reason":"Added authenticated account list API with quota usage."}
+{"file":"server/api/saas/monitor/accounts/index.post.ts","reason":"Added authenticated account creation API."}
+{"file":"server/api/saas/monitor/accounts/import.post.ts","reason":"Added authenticated account manifest import API."}
+{"file":"server/api/saas/monitor/accounts/[id].patch.ts","reason":"Added authenticated sync-enabled update API."}
+{"file":"server/api/saas/monitor/accounts/[id].delete.ts","reason":"Added authenticated account delete API."}
+{"file":"apis/saas-monitor.ts","reason":"Added client wrapper and types for monitor account APIs."}
+{"file":"pages/dashboard/monitor.vue","reason":"Added independent hosted SaaS monitor account UI."}
+{"file":"components/dashboard/NavMenus.vue","reason":"Added SaaS monitor navigation entry."}

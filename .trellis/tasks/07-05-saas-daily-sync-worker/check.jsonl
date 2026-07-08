@@ -1,0 +1,4 @@
+{"check":"yarn format","result":"passed","notes":"Formatted changed files; unrelated formatter churn was reverted."}
+{"check":"yarn saas:sync:once","result":"passed","notes":"Worker ran in noop validation mode without DATABASE_URL."}
+{"check":"DATABASE_URL=mysql://wechat:wechat@127.0.0.1:13307/wechat_article_exporter yarn saas:sync:once","result":"passed","notes":"Worker ran against migrated empty local MySQL and returned zero processed accounts."}
+{"check":"PUPPETEER_SKIP_DOWNLOAD=1 yarn build","result":"passed","notes":"Production build completed with sync worker modules."}

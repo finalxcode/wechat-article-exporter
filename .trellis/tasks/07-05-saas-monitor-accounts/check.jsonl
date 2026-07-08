@@ -1,0 +1,5 @@
+{"check":"yarn format","result":"passed","notes":"Formatted changed files; unrelated formatter churn was reverted."}
+{"check":"PUPPETEER_SKIP_DOWNLOAD=1 yarn build","result":"passed","notes":"Production build completed with monitor page and APIs."}
+{"check":"production preview /dashboard/monitor","result":"passed","notes":"Built server served the monitor SPA route."}
+{"check":"production preview /api/saas/monitor/accounts","result":"passed","notes":"Unauthenticated request returned 401 SaaS session required."}
+{"check":"DATABASE_URL=mysql://wechat:wechat@127.0.0.1:13307/wechat_article_exporter yarn db:migrate","result":"passed","notes":"Local MySQL environment later validated required tables for monitor account flows."}

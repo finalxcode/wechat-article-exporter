@@ -462,8 +462,8 @@ const { getActualDateRange } = useSyncDeadline();
         </UButton>
         <UButton icon="i-lucide:download" color="blue" variant="outline" size="sm" :loading="importBtnLoading" @click="importAccount">
           批量导入
-          <input ref="fileRef" type="file" accept=".json" class="hidden" @change="handleFileChange" />
         </UButton>
+        <input ref="fileRef" type="file" accept=".json" class="hidden" @change="handleFileChange" />
         <UButton
           icon="i-lucide:upload"
           color="blue"

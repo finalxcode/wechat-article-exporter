@@ -1,6 +1,8 @@
 import dayjs from 'dayjs';
 import { request } from '#shared/utils/request';
-import { getCookieFromResponse, getCookiesFromRequest } from '~/server/utils/CookieStore';
+import { createAppSessionCookieHeader, createWechatSaasSession } from '~/server/saas/auth/session';
+import { storeEncryptedWechatSession } from '~/server/saas/wechat/session';
+import { cookieStore, getCookieFromResponse, getCookiesFromRequest } from '~/server/utils/CookieStore';
 import { proxyMpRequest } from '~/server/utils/proxy-request';
 
 export default defineEventHandler(async event => {
@@ -39,7 +41,7 @@ export default defineEventHandler(async event => {
     };
   }
 
-  const { nick_name, head_img } = await request(`/api/web/mp/info`, {
+  const { user_name, nick_name, head_img } = await request(`/api/web/mp/info`, {
     headers: {
       Cookie: `auth-key=${authKey}`,
     },
@@ -50,12 +52,39 @@ export default defineEventHandler(async event => {
     };
   }
 
+  let saasSessionCookie: string | null = null;
+  try {
+    const identity = user_name || authKey;
+    const { user, token, expiresAt } = await createWechatSaasSession(identity);
+    saasSessionCookie = createAppSessionCookieHeader(event, token, expiresAt);
+
+    const accountCookie = await cookieStore.getAccountCookie(authKey);
+    if (accountCookie) {
+      try {
+        await storeEncryptedWechatSession({
+          userId: user.id,
+          authKey,
+          payload: accountCookie.toJSON(),
+          expiresAt: dayjs().add(4, 'days').toDate(),
+        });
+      } catch (error) {
+        console.warn('store SaaS WeChat session failed:', error);
+      }
+    }
+  } catch (error) {
+    console.warn('bootstrap SaaS session from WeChat login failed:', error);
+  }
+
   const body = JSON.stringify({
     nickname: nick_name,
     avatar: head_img,
+    userName: user_name,
     expires: dayjs().add(4, 'days').toString(),
   });
   const headers = new Headers(response.headers);
+  if (saasSessionCookie) {
+    headers.append('set-cookie', saasSessionCookie);
+  }
   headers.set('Content-Length', new TextEncoder().encode(body).length.toString());
   return new Response(body, { headers: headers });
 });

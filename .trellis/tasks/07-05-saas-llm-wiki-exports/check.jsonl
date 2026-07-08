@@ -1,0 +1,6 @@
+{"check":"yarn format","result":"passed","notes":"Formatted changed files; unrelated formatter churn was reverted."}
+{"check":"manual node --import tsx export service check","result":"passed","notes":"Inserted temporary pro user/account/article/content, generated LLM Wiki zip, verified source markdown, source html, reference note, entity, index, manifest, log, list download URL, then removed temporary DB rows."}
+{"check":"PUPPETEER_SKIP_DOWNLOAD=1 yarn build","result":"passed","notes":"Production build completed with exports page and SaaS export APIs."}
+{"check":"curl http://127.0.0.1:3012/dashboard/exports","result":"passed","notes":"Built server returned 200 for exports page."}
+{"check":"curl http://127.0.0.1:3012/api/saas/exports","result":"passed","notes":"Built server returned 401 SaaS session required for unauthenticated export list API."}
+{"check":"curl -X POST http://127.0.0.1:3012/api/saas/exports","result":"passed","notes":"Built server returned 401 SaaS session required for unauthenticated export creation API."}

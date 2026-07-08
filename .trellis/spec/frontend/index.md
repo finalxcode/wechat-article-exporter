@@ -15,6 +15,7 @@ This directory contains guidelines for frontend development. Fill in each file w
 | Guide | Description | Status |
 |-------|-------------|--------|
 | [Article Store & Export](./article-store.md) | IndexedDB article management, fakeid resolution, single-article export pipeline | **Done** |
+| [SaaS Session Boundary](./saas-session.md) | Hosted SaaS session bootstrap from WeChat QR login and monitor auth gating | **Done** |
 | [Directory Structure](./directory-structure.md) | Module organization and file layout | To fill |
 | [Component Guidelines](./component-guidelines.md) | Component patterns, props, composition | To fill |
 | [Hook Guidelines](./hook-guidelines.md) | Custom hooks, data fetching patterns | To fill |

@@ -1,0 +1,9 @@
+{"file":"server/saas/db/schema.ts","reason":"Added archive review fields and an index for user-scoped review filtering."}
+{"file":"server/saas/db/migrations/0001_common_mister_fear.sql","reason":"Generated Drizzle migration for archive review fields."}
+{"file":"server/saas/archive/search.ts","reason":"Added user-scoped MySQL archive search, detail lookup, and review-state update service."}
+{"file":"server/api/saas/archive/index.get.ts","reason":"Added authenticated archive search API."}
+{"file":"server/api/saas/archive/[id].get.ts","reason":"Added authenticated archive detail API."}
+{"file":"server/api/saas/archive/[id].patch.ts","reason":"Added authenticated archive review-state update API."}
+{"file":"apis/saas-archive.ts","reason":"Added client wrapper and types for archive search/detail/update calls."}
+{"file":"pages/dashboard/archive.vue","reason":"Added independent SaaS archive search and review UI."}
+{"file":"components/dashboard/NavMenus.vue","reason":"Added SaaS archive navigation entry."}

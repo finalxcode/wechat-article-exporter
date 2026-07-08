@@ -1,17 +1,20 @@
-# 编译层
-FROM node:22-alpine AS build-env
+# 依赖层
+FROM node:22-alpine AS deps
 
 # 安装 Yarn (pin a specific Yarn version)
 RUN corepack enable
 RUN corepack prepare yarn@1.22.22 --activate
-
 
 # 设置工作目录
 WORKDIR /app
 
 # 复制 package.json 和 lock 文件，安装依赖
 COPY package.json yarn.lock ./
-RUN yarn install --frozen-lockfile --production=true && yarn cache clean
+RUN yarn install --frozen-lockfile && yarn cache clean
+
+
+# 编译层
+FROM deps AS build-env
 
 # 复制源代码
 COPY . .
@@ -24,8 +27,18 @@ ENV NODE_ENV=production \
 RUN yarn build
 
 
+# 数据库迁移层
+FROM deps AS migrate
+
+COPY . .
+
+ENV NODE_ENV=production
+
+CMD ["yarn", "db:migrate"]
+
+
 # 运行时层
-FROM node:22-slim
+FROM node:22-slim AS runtime
 
 ARG VERSION=unknown
 

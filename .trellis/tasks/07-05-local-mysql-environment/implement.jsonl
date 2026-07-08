@@ -1,0 +1,4 @@
+{"file":"docker-compose.yml","reason":"Added local MySQL 8.4 service with persistent volume, utf8mb4 defaults, healthcheck, and host port 13307."}
+{"file":".env.example","reason":"Documented the local MySQL DATABASE_URL used by SaaS Drizzle migrations and worker flows."}
+{"file":"package.json","reason":"Added db:up, db:down, db:reset, and db:logs scripts for local database operations."}
+{"file":"LOCAL_MYSQL.md","reason":"Documented start, migrate, stop, reset, and port rationale for local MySQL development."}

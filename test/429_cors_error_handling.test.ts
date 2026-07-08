@@ -1,18 +1,15 @@
 import fs from 'fs';
 import path from 'path';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BaseDownloader } from './BaseDownloader';
-import { ProxyManager } from './ProxyManager';
 import { Downloader } from './Downloader';
+import { ProxyManager } from './ProxyManager';
 
 // Mock dependencies
 const mockFetch = vi.fn();
 
 // Test data
-const testUrls = [
-  'https://example.com/article1',
-  'https://example.com/article2',
-];
+const testUrls = ['https://example.com/article1', 'https://example.com/article2'];
 
 // Mock HTML samples
 const htmlSamples = {
@@ -25,10 +22,10 @@ const htmlSamples = {
 describe('BaseDownloader 429/CORS Error Handling Tests', () => {
   let baseDownloader: BaseDownloader;
   let proxyManager: ProxyManager;
-  
+
   beforeEach(() => {
     vi.clearAllMocks();
-    
+
     // Setup mock fetch implementation
     mockFetch.mockImplementation((input: any) => {
       // Simulate CORS/429 errors based on proxy URL
@@ -39,7 +36,7 @@ describe('BaseDownloader 429/CORS Error Handling Tests', () => {
       } else if (input.includes('timeout-proxy')) {
         return Promise.reject(new Error('AbortError: operation timeout'));
       }
-      
+
       // Success case
       return Promise.resolve(
         new Response(htmlSamples.success, {
@@ -51,16 +48,16 @@ describe('BaseDownloader 429/CORS Error Handling Tests', () => {
         })
       );
     });
-    
+
     global.fetch = mockFetch as any;
-    
+
     // Create proxy manager with test proxies
-    proxyManager = new ProxyManager([
-      'http://cors-error-proxy.test',
-      'http://rate-limit-proxy.test', 
-      'http://normal-proxy.test',
-    ], 30000, 5);
-    
+    proxyManager = new ProxyManager(
+      ['http://cors-error-proxy.test', 'http://rate-limit-proxy.test', 'http://normal-proxy.test'],
+      30000,
+      5
+    );
+
     // Create base downloader
     baseDownloader = new BaseDownloader(testUrls, {
       concurrency: 2,
@@ -68,29 +65,28 @@ describe('BaseDownloader 429/CORS Error Handling Tests', () => {
       maxRetries: 3,
     });
   });
-  
+
   afterEach(() => {
     vi.resetAll();
     global.fetch = global.fetch;
   });
-  
+
   it('should track CORS errors separately from other errors', async () => {
     // Test that CORS errors are tracked separately
     const url = 'https://example.com/cors-test';
-    
-    await expect(baseDownloader.download('fakeid1', url, proxyManager.getBestProxy(), false))
-      .rejects.toThrow();
-    
+
+    await expect(baseDownloader.download('fakeid1', url, proxyManager.getBestProxy(), false)).rejects.toThrow();
+
     const status = baseDownloader.getStatus();
     expect(status.failed).toContain(url);
   });
-  
+
   it('should respect retry limits when 429 errors occur', async () => {
     const url = 'https://example.com/rate-limit-test';
-    
+
     // Track initial state
     let retryCount = 0;
-    
+
     // Mock fetch to simulate 429 on first 2 attempts, then success
     mockFetch.mockImplementation((input: any) => {
       retryCount++;
@@ -98,7 +94,7 @@ describe('BaseDownloader 429/CORS Error Handling Tests', () => {
         // Simulate 429 error
         return Promise.reject(new Error('429 Rate limit exceeded'));
       }
-      
+
       // Success on third attempt
       return Promise.resolve(
         new Response(htmlSamples.success, {
@@ -110,22 +106,21 @@ describe('BaseDownloader 429/CORS Error Handling Tests', () => {
         })
       );
     });
-    
+
     // First attempt should fail due to 429
-    await expect(baseDownloader.download('fakeid1', url, proxyManager.getBestProxy(), false))
-      .rejects.toThrow();
-    
+    await expect(baseDownloader.download('fakeid1', url, proxyManager.getBestProxy(), false)).rejects.toThrow();
+
     expect(retryCount).toBe(1);
   });
-  
+
   it('should skip retry when URL reaches max failures', async () => {
     const url = 'https://example.com/max-failures-test';
-    
+
     // Mock fetch to always fail with 429
     mockFetch.mockImplementation((input: any) => {
       return Promise.reject(new Error('429 Rate limit exceeded'));
     });
-    
+
     // Mock BaseDownloader.download to simulate skip retry
     const downloadSpy = vi.spyOn(baseDownloader, 'download');
     downloadSpy.mockImplementation((_fakeid, _url, _proxy, _withCredential) => {
@@ -135,30 +130,28 @@ describe('BaseDownloader 429/CORS Error Handling Tests', () => {
       }
       return Promise.reject(new Error('429 Rate limit exceeded'));
     });
-    
+
     // First few attempts should fail
     for (let i = 0; i < 5; i++) {
-      await expect(baseDownloader.download('fakeid1', url, proxyManager.getBestProxy(), false))
-        .rejects.toThrow();
+      await expect(baseDownloader.download('fakeid1', url, proxyManager.getBestProxy(), false)).rejects.toThrow();
     }
-    
+
     // Now it should skip retry
-    await expect(baseDownloader.download('fakeid1', url, proxyManager.getBestProxy(), false))
-      .rejects.toThrow();
-    
+    await expect(baseDownloader.download('fakeid1', url, proxyManager.getBestProxy(), false)).rejects.toThrow();
+
     expect(downloadSpy).toHaveBeenCalledTimes(6); // 5 attempts + 1 skip retry
   });
-  
+
   it('should reset URL failure count on successful download', async () => {
     const url = 'https://example.com/reset-failures-test';
-    
+
     let attemptCount = 0;
     mockFetch.mockImplementation((input: any) => {
       attemptCount++;
       if (attemptCount === 1) {
         return Promise.reject(new Error('429 Rate limit exceeded'));
       }
-      
+
       // Success on second attempt
       return Promise.resolve(
         new Response(htmlSamples.success, {
@@ -170,45 +163,40 @@ describe('BaseDownloader 429/CORS Error Handling Tests', () => {
         })
       );
     });
-    
+
     // First attempt fails
-    await expect(baseDownloader.download('fakeid1', url, proxyManager.getBestProxy(), false))
-      .rejects.toThrow();
+    await expect(baseDownloader.download('fakeid1', url, proxyManager.getBestProxy(), false)).rejects.toThrow();
     expect(attemptCount).toBe(1);
-    
+
     // Second attempt succeeds
     const blob = await baseDownloader.download('fakeid1', url, proxyManager.getBestProxy(), false);
     expect(attemptCount).toBe(2);
-    
+
     // URL should be cleared from failures
     expect(baseDownloader.getStatus().failed).not.toContain(url);
   });
-  
+
   it('should classify different error types correctly', async () => {
     // Test error classification logic
     const corsError = new Error('CORS error: No Access-Control-Allow-Origin header is present');
     const rateLimitError = new Error('429 Rate limit exceeded');
     const timeoutError = new Error('AbortError: operation timeout');
     const networkError = new Error('TypeError: Failed to fetch');
-    
+
     expect(baseDownloader.handleDownloadFailure('proxy1', 'url1', 0, corsError));
     expect(baseDownloader.handleDownloadFailure('proxy2', 'url2', 0, rateLimitError));
     expect(baseDownloader.handleDownloadFailure('proxy3', 'url3', 0, timeoutError));
     expect(baseDownloader.handleDownloadFailure('proxy4', 'url4', 0, networkError));
-    
+
     // All should be recorded
     const status = baseDownloader.getStatus();
     expect(status.failed.length).toBe(4);
   });
-  
+
   it('should handle mixed error types in batch downloads', async () => {
     // Test that batch downloads handle different error types correctly
-    const urls = [
-      'https://example.com/cors1',
-      'https://example.com/rate1',
-      'https://example.com/normal1',
-    ];
-    
+    const urls = ['https://example.com/cors1', 'https://example.com/rate1', 'https://example.com/normal1'];
+
     // Mock different errors for different URLs
     mockFetch.mockImplementation((input: any) => {
       if (input.includes('url1')) {
@@ -228,12 +216,12 @@ describe('BaseDownloader 429/CORS Error Handling Tests', () => {
         );
       }
     });
-    
+
     // Run batch download
     const results = await Promise.allSettled(
       urls.map(url => baseDownloader.download('fakeid1', url, proxyManager.getBestProxy(), false))
     );
-    
+
     // Expect 2 failures and 1 success
     expect(results.filter(r => r.status === 'rejected')).toHaveLength(2);
     expect(results.find(r => r.status === 'fulfilled')).toBeTruthy();
@@ -243,13 +231,13 @@ describe('BaseDownloader 429/CORS Error Handling Tests', () => {
 describe('Downloader 429/CORS Integration Tests', () => {
   let downloader: Downloader;
   let proxyManager: ProxyManager;
-  
+
   beforeEach(() => {
     vi.clearAllMocks();
-    
+
     // Setup mocks
     global.fetch = vi.fn();
-    
+
     proxyManager = new ProxyManager(['http://test-proxy.com'], 30000, 5);
     downloader = new Downloader(['https://example.com/test'], {
       concurrency: 1,
@@ -257,49 +245,49 @@ describe('Downloader 429/CORS Integration Tests', () => {
       maxRetries: 2,
     });
   });
-  
+
   afterEach(() => {
     vi.resetAll();
     global.fetch = global.fetch;
   });
-  
+
   it('should handle CORS errors with fallback mechanism', async () => {
     const testUrl = 'https://example.com/test';
-    
+
     // Mock HTML fetch to simulate CORS error
     mockFetch.mockImplementation((input: any) => {
       return Promise.reject(new Error('CORS error: Access to fetch blocked by CORS policy'));
     });
-    
+
     // Start download and expect fallback to execute
     const promise = downloader.startDownload('html');
-    
+
     // The downloader should fall back to alternative proxy strategy
     await expect(promise).resolves.toBeDefined();
   });
-  
+
   it('should track and report different error types in progress events', async () => {
     const testUrl = 'https://example.com/test';
     const statusUpdateMock = vi.fn();
-    
+
     // Mock download:progress event
     downloader.on('download:progress', statusUpdateMock);
-    
+
     // Mock fetch to fail with 429
     mockFetch.mockImplementation((input: any) => {
       return Promise.reject(new Error('429 Rate limit exceeded'));
     });
-    
+
     // Start download
     await expect(downloader.startDownload('html')).resolves.toBeDefined();
-    
+
     // Verify progress events were emitted
     expect(statusUpdateMock).toHaveBeenCalled();
   });
-  
+
   it('should properly handle credential-ed downloads with CORS errors', async () => {
     const testUrl = 'https://example.com/premium-article';
-    
+
     // Mock fetch with credential errors
     mockFetch.mockImplementation((input: any) => {
       if (input.includes('headers')) {
@@ -316,39 +304,39 @@ describe('Downloader 429/CORS Integration Tests', () => {
         })
       );
     });
-    
+
     // The test verifies that credential-ed downloads don't crash on CORS errors
     await expect(downloader.startDownload('html')).resolves.toBeDefined();
   });
-  
+
   it('should maintain proxy health information after CORS/429 errors', async () => {
     const testUrl = 'https://example.com/proxy-health-test';
-    
+
     // Start with healthy proxy
     expect(proxyManager.isProxyHealthy('http://test-proxy.com')).toBe(true);
-    
+
     // Simulate CORS/429 errors
     mockFetch.mockImplementation((input: any) => {
       return Promise.reject(new Error('CORS error'));
     });
-    
+
     // Try download (expect failure)
     await expect(downloader.startDownload('html')).resolves.toBeDefined();
-    
+
     // Proxy should now show as having issues
     expect(proxyManager.getProxyStatus().get('http://test-proxy.com')?.failures).toBeGreaterThan(0);
   });
-  
+
   it('should provide detailed error information in download exceptions', async () => {
     const testUrl = 'https://example.com/detailed-error-test';
-    
+
     // Mock fetch to simulate specific error
     mockFetch.mockImplementation((input: any) => {
       return Promise.reject(new Error('429 Rate limit exceeded from test-proxy'));
     });
-    
+
     const promise = downloader.startDownload('html');
-    
+
     // Verify the promise rejects with detailed error information
     await expect(promise).resolves.toBeDefined(); // download completes (may be via fallback)
   });
@@ -356,21 +344,21 @@ describe('Downloader 429/CORS Integration Tests', () => {
 
 describe('Integration 429/CORS Error Recovery Tests', () => {
   let proxyManager: ProxyManager;
-  
+
   beforeEach(() => {
     vi.clearAllMocks();
-    proxyManager = new ProxyManager([
-      'http://failing-proxy.com',
-      'http://rate-limit-proxy.com',
-      'http://working-proxy.com',
-    ], 30000, 3);
+    proxyManager = new ProxyManager(
+      ['http://failing-proxy.com', 'http://rate-limit-proxy.com', 'http://working-proxy.com'],
+      30000,
+      3
+    );
   });
-  
+
   afterEach(() => {
     vi.resetAll();
     global.fetch = global.fetch;
   });
-  
+
   it('should recover from CORS errors by switching to healthy proxy', async () => {
     global.fetch = vi.fn((input: any) => {
       if (input.includes('failing-proxy')) {
@@ -387,32 +375,33 @@ describe('Integration 429/CORS Error Recovery Tests', () => {
         );
       }
     });
-    
+
     // The system should automatically detect failed proxies and switch to working ones
-    const healthyProxies = Array.from(proxyManager.getProxyStatus().entries())
-      .filter(([proxy, status]) => status.failures < 3);
-    
+    const healthyProxies = Array.from(proxyManager.getProxyStatus().entries()).filter(
+      ([proxy, status]) => status.failures < 3
+    );
+
     expect(healthyProxies.length).toBeGreaterThan(0);
   });
-  
+
   it('should implement circuit breaker pattern for persistent CORS/429 errors', async () => {
     global.fetch = vi.fn((input: any) => {
       return Promise.reject(new Error('CORS error - persistent failure'));
     });
-    
+
     // Record multiple failures
     proxyManager.recordFailure('http://failing-proxy.com', new Error('CORS error'));
     proxyManager.recordFailure('http://failing-proxy.com', new Error('CORS error'));
     proxyManager.recordFailure('http://failing-proxy.com', new Error('CORS error'));
-    
+
     // Proxy should now be in cooldown/failed state
     expect(proxyManager.getProxyStatus().get('http://failing-proxy.com')?.cooldown).toBe(true);
-    
+
     // Alternative proxy should be selected
     const bestProxy = proxyManager.getBestProxy();
     expect(bestProxy).not.toBe('http://failing-proxy.com');
   });
-  
+
   it('should provide detailed error tracking for CORS/429 recovery', async () => {
     global.fetch = vi.fn((input: any) => {
       // Mix of different error types
@@ -432,15 +421,15 @@ describe('Integration 429/CORS Error Recovery Tests', () => {
         );
       }
     });
-    
+
     // Record different error types
     proxyManager.recordFailure('http://alpha-proxy.com', new Error('CORS error'));
     proxyManager.recordFailure('http://beta-proxy.com', new Error('429 Rate limit exceeded'));
     proxyManager.recordFailure('http://gamma-proxy.com', new Error('Timeout error'));
-    
+
     // Verify each error type is tracked separately
     const status = proxyManager.getProxyStatus();
-    
+
     expect(status.get('http://alpha-proxy.com')?.failures).toBe(1);
     expect(status.get('http://beta-proxy.com')?.failures).toBe(1);
     expect(status.get('http://gamma-proxy.com')?.failures).toBe(1);
@@ -457,14 +446,14 @@ describe('429/CORS Edge Case Tests', () => {
       'http://timeout-proxy.com',
       'http://network-error-proxy.com',
     ]);
-    
+
     // Create BaseDownloader instance
     const baseDownloader = new BaseDownloader(['https://example.com/1', 'https://example.com/2'], {
       concurrency: 2,
       timeout: 5000,
       maxRetries: 2,
     });
-    
+
     // Test mixed error scenarios
     const errorTypes = [
       new Error('CORS error: No Access-Control-Allow-Origin'),
@@ -472,44 +461,44 @@ describe('429/CORS Edge Case Tests', () => {
       new Error('AbortError: operation timeout'),
       new Error('TypeError: Failed to fetch'),
     ];
-    
+
     // Each error type should be handled appropriately
     errorTypes.forEach((error, index) => {
       proxyManager.recordFailure(`http://proxy${index}.com`, error);
     });
-    
+
     // Verify all error types are tracked
     const status = proxyManager.getProxyStatus();
     errorTypes.forEach((_, index) => {
       expect(status.get(`http://proxy${index}.com`)?.failures).toBe(1);
     });
   });
-  
+
   it('should provide recovery timing for CORS/429 errors', async () => {
     // Test that the system recovers from CORS/429 errors
     const proxyManager = new ProxyManager(['http://test-proxy.com'], 30000, 5);
-    
+
     // Simulate CORS error
     const corsError = new Error('CORS error: Access blocked by policy');
     proxyManager.recordFailure('http://test-proxy.com', corsError);
-    
+
     // Proxy should be marked as having issues
     let status = proxyManager.getProxyStatus().get('http://test-proxy.com');
     expect(status?.cooldown).toBe(true);
-    
+
     // Wait for cooldown period (mock)
     await new Promise(resolve => setTimeout(resolve, 100));
-    
+
     // After cooldown, proxy should become available again
     // Note: This assumes the cooldown logic is time-based
     status = proxyManager.getProxyStatus().get('http://test-proxy.com');
     // The exact behavior depends on the implementation's cooldown logic
   });
-  
+
   it('should classify and respond to different error types appropriately', async () => {
     // Test comprehensive error classification and response
     const proxyManager = new ProxyManager(['http://test-proxy.com'], 30000, 5);
-    
+
     // Test different error classifications
     const testErrors = [
       { error: new Error('CORS error: No Access-Control-Allow-Origin'), type: 'CORS_ERROR' },
@@ -517,11 +506,11 @@ describe('429/CORS Edge Case Tests', () => {
       { error: new Error('Timeout: Request took too long'), type: 'TIMEOUT' },
       { error: new Error('Network error: Connection failed'), type: 'NETWORK_ERROR' },
     ];
-    
+
     // Verify each error is handled appropriately
     testErrors.forEach(({ error, type }) => {
       proxyManager.recordFailure('http://test-proxy.com', error);
-      
+
       // Check that failures are recorded
       const status = proxyManager.getProxyStatus().get('http://test-proxy.com');
       expect(status?.failures).toBe(1);

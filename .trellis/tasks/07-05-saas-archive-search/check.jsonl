@@ -1,0 +1,7 @@
+{"check":"PUPPETEER_SKIP_DOWNLOAD=1 yarn db:generate","result":"passed","notes":"Generated 0001 migration for archive review fields."}
+{"check":"yarn format","result":"passed","notes":"Formatted changed files; unrelated formatter churn was reverted."}
+{"check":"DATABASE_URL=mysql://wechat:wechat@127.0.0.1:13307/wechat_article_exporter yarn db:migrate","result":"passed","notes":"Applied archive review migration to local MySQL."}
+{"check":"manual node --import tsx archive service check","result":"passed","notes":"Inserted temporary users/articles, verified current-user isolation, normalized text keyword search, detail content, and review-state patch; temporary data was removed."}
+{"check":"PUPPETEER_SKIP_DOWNLOAD=1 yarn build","result":"passed","notes":"Production build completed with archive page and SaaS archive APIs."}
+{"check":"curl http://127.0.0.1:3011/dashboard/archive","result":"passed","notes":"Built server returned 200 for archive page."}
+{"check":"curl http://127.0.0.1:3011/api/saas/archive","result":"passed","notes":"Built server returned 401 SaaS session required for unauthenticated archive API."}

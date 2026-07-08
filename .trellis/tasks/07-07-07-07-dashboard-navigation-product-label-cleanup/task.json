@@ -1,0 +1,30 @@
+{
+  "id": "07-07-dashboard-navigation-product-label-cleanup",
+  "name": "07-07-dashboard-navigation-product-label-cleanup",
+  "title": "Dashboard Navigation Product Label Cleanup",
+  "description": "",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P3",
+  "creator": "finalxcode",
+  "assignee": "finalxcode",
+  "createdAt": "2026-07-07",
+  "completedAt": "2026-07-07",
+  "branch": null,
+  "base_branch": "master",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "07-06-saas-user-llm-wiki-entitlements",
+  "relatedFiles": [
+    "components/dashboard/NavMenus.vue",
+    "pages/dashboard/saas-users.vue",
+    ".trellis/spec/frontend/component-guidelines.md"
+  ],
+  "notes": "",
+  "meta": {}
+}

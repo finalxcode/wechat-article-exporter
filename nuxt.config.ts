@@ -20,6 +20,11 @@ export default defineNuxtConfig({
     appManifest: false,
   },
   runtimeConfig: {
+    databaseUrl: process.env.DATABASE_URL,
+    sessionSecret: process.env.SESSION_SECRET,
+    sessionEncryptionKey: process.env.SESSION_ENCRYPTION_KEY,
+    saasArtifactBase: process.env.SAAS_ARTIFACT_BASE || '.data',
+    saasAdminEmails: process.env.SAAS_ADMIN_EMAILS || '',
     public: {
       aggridLicense: process.env.NUXT_AGGRID_LICENSE,
       sentry: {

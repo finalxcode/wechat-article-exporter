@@ -1,0 +1,84 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: wechat-article-exporter-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-wechat_article_exporter}
+      MYSQL_USER: ${MYSQL_USER:-wechat}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    ports:
+      - '${MYSQL_HOST:-127.0.0.1}:${MYSQL_PORT:-13307}:3306'
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 -u$${MYSQL_USER} -p$${MYSQL_PASSWORD} --silent']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+  migrate:
+    build:
+      context: .
+      target: migrate
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: mysql://${MYSQL_USER:-wechat}:${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}@mysql:3306/${MYSQL_DATABASE:-wechat_article_exporter}
+      SAAS_ARTIFACT_BASE: /app/.data/saas
+      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET is required}
+      SESSION_ENCRYPTION_KEY: ${SESSION_ENCRYPTION_KEY:?SESSION_ENCRYPTION_KEY is required}
+    volumes:
+      - app-data:/app/.data
+    restart: 'no'
+
+  app-data-permissions:
+    image: busybox:1.36
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: sh -c 'mkdir -p /app/.data/kv /app/.data/saas && chown -R 1000:1000 /app/.data'
+    volumes:
+      - app-data:/app/.data
+    restart: 'no'
+
+  app:
+    build:
+      context: .
+      target: runtime
+    depends_on:
+      app-data-permissions:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: mysql://${MYSQL_USER:-wechat}:${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}@mysql:3306/${MYSQL_DATABASE:-wechat_article_exporter}
+      NITRO_KV_DRIVER: fs
+      NITRO_KV_BASE: /app/.data/kv
+      SAAS_ARTIFACT_BASE: /app/.data/saas
+      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET is required}
+      SESSION_ENCRYPTION_KEY: ${SESSION_ENCRYPTION_KEY:?SESSION_ENCRYPTION_KEY is required}
+      NUXT_AGGRID_LICENSE: ${NUXT_AGGRID_LICENSE:-}
+      NUXT_SENTRY_DSN: ${NUXT_SENTRY_DSN:-}
+      NUXT_SENTRY_ORG: ${NUXT_SENTRY_ORG:-}
+      NUXT_SENTRY_PROJECT: ${NUXT_SENTRY_PROJECT:-}
+      NUXT_SENTRY_AUTH_TOKEN: ${NUXT_SENTRY_AUTH_TOKEN:-}
+      NUXT_UMAMI_ID: ${NUXT_UMAMI_ID:-}
+      NUXT_UMAMI_HOST: ${NUXT_UMAMI_HOST:-}
+      NUXT_DEBUG_MP_REQUEST: ${NUXT_DEBUG_MP_REQUEST:-false}
+      DEBUG_KEY: ${DEBUG_KEY:-}
+      SAAS_ADMIN_EMAILS: ${SAAS_ADMIN_EMAILS:-}
+    ports:
+      - '${APP_HOST:-0.0.0.0}:${APP_PORT:-3000}:3000'
+    volumes:
+      - app-data:/app/.data
+
+volumes:
+  mysql-data:
+  app-data:

@@ -58,6 +58,33 @@ Vue templates automatically unwrap top-level refs and computed refs. In the exam
 
 Use `.value` in `<script setup>` code, but omit it for top-level refs/computed refs inside template expressions, including inline event handlers and dropdown item callbacks.
 
+### Don't Nest Hidden File Inputs Inside Their Trigger Button
+
+**Problem**:
+
+```vue
+<UButton @click="fileRef?.click()">
+  批量导入
+  <input ref="fileRef" type="file" class="hidden" @change="handleFileChange" />
+</UButton>
+```
+
+Calling `input.click()` dispatches a click event on the file input. If the input is
+inside the same button, that click bubbles back to the button and re-runs the
+button handler, recursively calling `input.click()`. Browsers then spam warnings
+such as `File chooser dialog can only be shown with a user activation`.
+
+**Instead**:
+
+```vue
+<UButton @click="fileRef?.click()">
+  批量导入
+</UButton>
+<input ref="fileRef" type="file" class="hidden" @change="handleFileChange" />
+```
+
+Keep hidden file inputs as siblings of the triggering button, not descendants.
+
 ---
 
 ## Required Patterns

@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/frontend/saas-session.md", "reason": "Defines SaaS session, archive preview, Docker runtime, and ownership contracts that this task extends."}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "Frontend preview changes must preserve existing Vue/template quality rules."}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Resource localization should reuse existing export pipeline patterns instead of inventing an unrelated approach."}

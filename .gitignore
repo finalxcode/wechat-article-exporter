@@ -26,6 +26,9 @@ samples/**/output
 .env
 .env.*
 !.env.example
+!.env.docker.example
 
 # wrangler
 .wrangler
+.vercel
+.gstack/

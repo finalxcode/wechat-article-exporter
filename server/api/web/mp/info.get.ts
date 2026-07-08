@@ -28,10 +28,7 @@ export default defineEventHandler(async event => {
   // 从 cgi-bin/home 页面 HTML 中提取 nick_name 和 head_img
   const result = extractAccountInfoFromHtml(html);
 
-  return {
-    nick_name: result.nick_name,
-    head_img: result.head_img,
-  };
+  return result;
 });
 
 /**
@@ -43,7 +40,23 @@ export default defineEventHandler(async event => {
  * 或 JSON 格式：
  *   "nick_name":"xxx","head_img":"xxx"
  */
-function extractAccountInfoFromHtml(html: string): { nick_name: string; head_img: string } {
+function matchFirst(html: string, patterns: RegExp[]): string {
+  for (const pattern of patterns) {
+    const match = html.match(pattern);
+    if (match?.[1]) {
+      return match[1];
+    }
+  }
+  return '';
+}
+
+function extractAccountInfoFromHtml(html: string): { user_name: string; nick_name: string; head_img: string } {
+  let user_name = matchFirst(html, [
+    /wx\.cgiData\.user_name\s*=\s*["']([^"']+)["']/,
+    /(?:var\s+user_name|user_name)\s*=\s*["']([^"']+)["']/,
+    /["']user_name["']\s*:\s*["']([^"']+)["']/,
+    /user_name\s*:\s*["']([^"']+)["']/,
+  ]);
   let nick_name = '';
   let head_img = '';
 
@@ -75,6 +88,7 @@ function extractAccountInfoFromHtml(html: string): { nick_name: string; head_img
   }
 
   return {
+    user_name: user_name,
     nick_name: nick_name,
     head_img: head_img,
   };

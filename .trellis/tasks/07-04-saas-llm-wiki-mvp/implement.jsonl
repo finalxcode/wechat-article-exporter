@@ -1,0 +1,8 @@
+{"file":"PRD.md","reason":"Recorded the 8 SaaS strategic directions, near-term paid wedge, MVP scope, technical choices, success criteria, non-goals, and pricing/entitlement change guide."}
+{"file":".trellis/tasks/07-04-saas-llm-wiki-mvp/design.md","reason":"Recorded the SaaS architecture, data model, sync flow, account input, search/review, export, billing boundary, compatibility, and risks."}
+{"file":".trellis/tasks/07-04-saas-llm-wiki-mvp/implement.md","reason":"Recorded the ordered child-task implementation plan and validation expectations."}
+{"file":".trellis/tasks/07-05-saas-foundation","reason":"Completed SaaS foundation child task."}
+{"file":".trellis/tasks/07-05-saas-monitor-accounts","reason":"Completed SaaS monitor accounts child task."}
+{"file":".trellis/tasks/07-05-saas-daily-sync-worker","reason":"Completed SaaS daily sync worker child task."}
+{"file":".trellis/tasks/07-05-saas-archive-search","reason":"Completed SaaS archive search child task."}
+{"file":".trellis/tasks/07-05-saas-llm-wiki-exports","reason":"Completed SaaS LLM Wiki exports child task."}
