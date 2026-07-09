@@ -141,3 +141,36 @@ Improved Obsidian/LLM Wiki export artifacts with learning-ready reference sectio
 ### Next Steps
 
 - None - task complete
+
+
+## Session 5: Ship SaaS archive workflow and clean Trellis backlog
+
+**Date**: 2026-07-09
+**Task**: Ship SaaS archive workflow and clean Trellis backlog
+**Branch**: `master`
+
+### Summary
+
+Committed and deployed SaaS archive/Docker workflow, promoted Vercel production deployment, restored unrelated Actions.vue change, archived completed SaaS Trellis tasks, leaving only bootstrap guidelines open.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `3b77877` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
