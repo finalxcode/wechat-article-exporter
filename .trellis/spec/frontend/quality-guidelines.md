@@ -1,28 +1,26 @@
 # Quality Guidelines
 
-> Code quality standards for frontend development.
+This project relies on focused build checks, Biome formatting, runtime/manual verification for WeChat flows, and bug-specific regression checks. There is no general automated test runner wired into `package.json`; many files under `test/` are manual verification scripts.
 
----
+## Project Checks
 
-## Overview
+Run the narrowest reliable check for the change:
 
-<!--
-Document your project's quality standards here.
+- Formatting: `yarn format` or `biome check --write <files>` when targeting specific files.
+- Production build: `PUPPETEER_SKIP_DOWNLOAD=1 yarn build`.
+- Docker SaaS runtime: `docker compose --env-file .env.docker.example up --build -d`.
+- DB migrations: `yarn db:generate` after schema changes and `yarn db:migrate` against a configured MySQL URL.
+- Vercel deploy check: use Vercel CLI inspect output; do not fetch deployed URLs from the agent.
 
-Questions to answer:
-- What patterns are forbidden?
-- What linting rules do you enforce?
-- What are your testing requirements?
-- What code review standards apply?
--->
+Reference files:
 
-(To be filled by the team)
+- `package.json` scripts define build, format, db, Docker, and SaaS helper commands.
+- `nuxt.config.ts` allows known `eval` warnings only for specific files.
+- `docker-compose.yml` defines local SaaS app/mysql/migrate runtime.
 
 ---
 
 ## Forbidden Patterns
-
-<!-- Patterns that should never be used and why -->
 
 ### Don't Use `.value` for Top-Level Refs in Vue Templates
 
@@ -88,8 +86,6 @@ Keep hidden file inputs as siblings of the triggering button, not descendants.
 ---
 
 ## Required Patterns
-
-<!-- Patterns that must always be used -->
 
 ### Downloader Runtime Defaults Must Be Concrete
 
@@ -157,14 +153,24 @@ This ensures that even when the primary downloader fails due to proxy issues, th
 
 ## Testing Requirements
 
-<!-- What level of testing is expected -->
+Use test coverage proportional to risk:
 
-(To be filled by the team)
+- UI-only text/layout changes: build plus a visual/manual check is usually enough.
+- Vue template state changes: build and manually exercise the affected interaction, especially inline handlers and dropdown callbacks.
+- Download/export pipeline changes: verify a real or fixture article path and assert final success/failure counts.
+- SaaS API/DB changes: run build, migration generation/migration, and at least one unauthenticated/authenticated route behavior check where possible.
+- Docker deployment changes: run `docker compose config` and a container startup check when Docker is available.
 
----
+Manual checks should be written into the Trellis task or final response with the exact command/route and observed result.
 
 ## Code Review Checklist
 
-<!-- What reviewers should check -->
-
-(To be filled by the team)
+- Does the change preserve local IndexedDB workflows separately from hosted SaaS state?
+- Are all SaaS APIs still protected with `requireCurrentSaasUser()` or `requireSaasAdmin()` as appropriate?
+- Are server artifacts referenced by opaque IDs/manifest keys rather than browser-provided storage paths?
+- Are Vue template refs used without `.value` in template expressions?
+- Are hidden file inputs outside their triggering button?
+- Does any new environment variable appear in `.env.example`, `.env.docker.example`, `nuxt.config.ts`, and Docker/Vercel docs as needed?
+- If a database schema changed, is there a Drizzle migration and meta snapshot?
+- If a new API client was added, are DTOs defined in `apis/` and reused by pages?
+- Are user-facing error messages clear enough for the operational flow?
