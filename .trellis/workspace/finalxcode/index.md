@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 5
+- **Total Sessions**: 6
 - **Last Active**: 2026-07-09
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~176 | Active |
+| `journal-1.md` | ~209 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 6 | 2026-07-09 | Complete Trellis frontend spec bootstrap | `d0c2d96` | `master` |
 | 5 | 2026-07-09 | Ship SaaS archive workflow and clean Trellis backlog | `3b77877` | `master` |
 | 4 | 2026-07-04 | LLM Wiki export | `b2e03fd` | `master` |
 | 3 | 2026-07-02 | Fix single-article export to Obsidian/Word/PDF | `33916d8` | `master` |

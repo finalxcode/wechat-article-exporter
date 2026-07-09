@@ -174,3 +174,36 @@ Committed and deployed SaaS archive/Docker workflow, promoted Vercel production 
 ### Next Steps
 
 - None - task complete
+
+
+## Session 6: Complete Trellis frontend spec bootstrap
+
+**Date**: 2026-07-09
+**Task**: Complete Trellis frontend spec bootstrap
+**Branch**: `master`
+
+### Summary
+
+Filled project-specific frontend Trellis specs from real Nuxt/Vue/SaaS/local export code, removed template placeholders, checked bootstrap acceptance items, and archived 00-bootstrap-guidelines.
+
+### Main Changes
+
+(Add details)
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `d0c2d96` | (see git log) |
+
+### Testing
+
+- [OK] (Add test results)
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- None - task complete
